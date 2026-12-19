@@ -116,6 +116,7 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | `POT_PROVIDER_URL` | `http://127.0.0.1:4416` | Optional bgutil PO token provider, only used for the `/health` status check |
 | `YOUTUBE_COOKIES_FILE` | _(none)_ | Optional `cookies.txt` fallback, only tried if cookie-free requests are blocked |
 | `YOUTUBE_COOKIE_HEADER` | _(none)_ | Optional raw `Cookie` header fallback |
+| `INNERTUBE_API_KEY` | _(YouTube's public web-client key)_ | Optional override for the Innertube API key. The built-in default is YouTube's public web-client key — embedded in YouTube's own pages, it only identifies the client, is not tied to any Google account, and is not a secret |
 
 Example, private to the machine:
 
@@ -494,6 +495,13 @@ Do not expose this API to the public internet without authentication. Anyone
 who can reach it can make your server download videos, which uses your
 bandwidth and can get your IP flagged. Bind to `127.0.0.1` or put it behind
 your own auth/reverse proxy.
+
+One thing that is *not* a secret: the Innertube API key in
+`lib/engine.js`. It is YouTube's public web-client key, embedded in
+YouTube's own web pages and sent to every visitor's browser. It only
+identifies the client, is not tied to any Google account, and cannot be
+used to access anyone's account — that is why it is safe in source. Set
+`INNERTUBE_API_KEY` if you want to override it anyway.
 
 Never share your Google password or session cookies with anyone. If you use
 the optional `lib/cookies.txt`, use a throwaway account, keep the file on
