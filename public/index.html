@@ -160,14 +160,14 @@
           <button type="button" class="paste-btn" id="paste">Paste</button>
         </div>
         <select id="quality" aria-label="Quality">
-          <option value="360">360p</option>
+          <option value="240">240p</option>
           <option value="480">480p</option>
           <option value="720" selected>720p</option>
-          <option value="1080">1080p</option>
+          <option value="2160">2160p (4K)</option>
         </select>
         <button type="submit" class="primary" id="fetch-btn">Fetch</button>
       </div>
-      <p class="hint">Works with watch, youtu.be and Shorts links. If the exact quality is not available, the closest one below it is used.</p>
+      <p class="hint">Works with watch, youtu.be and Shorts links. If the exact quality is not available, the highest one below it is used — the result shows the actual quality. Note: the download route currently tops out at 1080p, so 2160p (4K) requests return 1080p where available.</p>
     </form>
 
     <div class="status" id="status">Fetching video information…</div>
@@ -205,8 +205,11 @@
 
     <h3>Get download links</h3>
     <pre><code>curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&amp;quality=720"</code></pre>
-    <p><code>quality</code> is optional (default <code>720</code>). Use <code>360</code>, <code>480</code>, <code>720</code> or <code>1080</code>;
-    if that exact height is not available, the closest one below it is returned.</p>
+    <p><code>quality</code> is optional (default <code>720</code>). Use <code>240</code>, <code>480</code>, <code>720</code> or <code>2160</code> (other numeric heights are also accepted);
+    if that exact height is not available, the highest one below it is returned and
+    <code>results.video.quality</code> / <code>results.hls.height</code> report what you actually get.
+    The HLS download route currently offers at most 1080p, so a <code>2160</code> (4K) request
+    returns 1080p where the video has it — it does not fake 4K.</p>
 
     <h3>Response</h3>
     <pre><code>{
@@ -217,15 +220,14 @@
     "duration": 635,
     "video": { "quality": "720p", "format": "mp4", "sizeBytes": 160143236 },
     "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
-    "downloadUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/mux",
     "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video",
     "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio",
     "tokenExpiresAt": "2026-12-19T14:04:37.943Z",
     "tokenExpiresInSeconds": 900
   }
 }</code></pre>
-    <p><code>videoUrl</code> and <code>downloadUrl</code> are the same complete MP4 with sound.
-    <code>audioUrl</code> is the audio-only M4A. Open a link directly to stream/preview it,
+    <p><code>videoUrl</code> is the complete MP4 with sound.
+    <code>audioUrl</code> is the audio-only M4A. Those are the only two links. Open a link directly to stream/preview it,
     or append <code>?download=1</code> to download it as a file.</p>
 
     <h3>Token expiry</h3>

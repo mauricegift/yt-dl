@@ -31,8 +31,8 @@ curl "https://yt.gifted.co.ke/health"
 curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&quality=720"
 ```
 
-The response contains `downloadUrl` / `videoUrl` (MP4 with sound) and
-`audioUrl` (M4A) under `results`. Open one of those links to download.
+The response contains `videoUrl` (MP4 with sound) and
+`audioUrl` (M4A) under `results` — those are the only two links. Open one of those links to download.
 **Tokens expire 15 minutes after they are created** — if a link returns
 `410 token expired`, call `/api/dl` again for fresh links. Please use the
 testing site lightly; for regular use, self-host your own instance.
@@ -129,9 +129,13 @@ GET /api/dl?url=<youtube-url>&quality=<height>
 ```
 
 - `url` (required): a YouTube watch URL, a `youtu.be` link, or a video ID.
-- `quality` (optional): maximum video height, default `720`. Use `360`,
-  `480`, `720`, `1080`, and so on. The highest available quality at or below
-  the value is picked.
+- `quality` (optional): maximum video height, default `720`. The frontend
+  offers `240`, `480`, `720` and `2160` (4K); other numeric heights are also
+  accepted. The highest available quality at or below the value is picked,
+  and `results.video.quality` / `results.hls.height` report the actual height
+  served. Note: the VISIONOS HLS route currently offers at most **1080p**
+  (verified on 4K/8K videos), so `quality=2160` returns 1080p where available
+  rather than true 4K.
 
 Example:
 
@@ -154,7 +158,6 @@ Response:
     "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
     "video": null,
     "audio": null,
-    "downloadUrl": "http://localhost:3000/api/file/<token>/mux",
     "videoUrl": "http://localhost:3000/api/file/<token>/video",
     "audioUrl": "http://localhost:3000/api/file/<token>/audio",
     "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
@@ -178,14 +181,13 @@ expire in about an hour, which is why the token lifetime is kept shorter.
 
 - `videoUrl` — the complete MP4 **with sound** (video + audio muxed). This
   is the one you normally want. There is no muted video-only download.
-- `downloadUrl` — alias of the same muxed MP4 (`/mux` instead of `/video`).
 - `audioUrl` — audio only (M4A).
 
 ```sh
-curl -o video.mp4 "http://localhost:3000/api/file/<token>/mux"
+curl -o video.mp4 "http://localhost:3000/api/file/<token>/video?download=1"
 ```
 
-Or just open `downloadUrl` in a browser. File links are served **inline** by
+Or just open `videoUrl` in a browser. File links are served **inline** by
 default, so browsers play/preview them (Range requests are supported for
 seeking). Append `?download=1` to force a file download with the video title
 as the filename. The built file is cached on the server until the token
