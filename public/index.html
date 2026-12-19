@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yt-dl — YouTube Downloader API | Gifted Tech</title>
+<meta name="description" content="Download YouTube videos (MP4 with sound) and audio (M4A). Free testing frontend and API documentation by Gifted Tech.">
+<style>
+  :root {
+    --ink: #1a1d21;
+    --muted: #5b6470;
+    --line: #e2e5e9;
+    --bg: #f7f8f9;
+    --card: #ffffff;
+    --accent: #b3261e;
+    --accent-dark: #8f1d17;
+    --header: #171a1e;
+    --code-bg: #171a1e;
+    --code-ink: #e8eaed;
+    --ok: #166534;
+    --err-bg: #fdf1f0;
+    --err-line: #f0c6c2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  header {
+    background: var(--header);
+    color: #fff;
+    padding: 18px 20px;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0; }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand span { color: #f2b8b5; font-weight: 400; }
+  header nav a { color: #c9ced6; text-decoration: none; font-size: 14px; margin-left: 18px; }
+  header nav a:hover { color: #fff; }
+  main { padding: 36px 0 20px; }
+  h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .lede { color: var(--muted); margin: 0 0 28px; max-width: 640px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #33383f; }
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .url-box { flex: 1 1 340px; position: relative; }
+  input[type="url"] {
+    width: 100%;
+    padding: 11px 76px 11px 12px;
+    border: 1px solid #c8ccd2;
+    border-radius: 6px;
+    font-size: 15px;
+    font-family: inherit;
+  }
+  input[type="url"]:focus, select:focus { outline: 2px solid #f2b8b5; border-color: var(--accent); }
+  .paste-btn {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    border: 1px solid var(--line); background: #fff; border-radius: 5px;
+    font-size: 12.5px; padding: 5px 9px; cursor: pointer; color: var(--muted);
+  }
+  .paste-btn:hover { color: var(--ink); border-color: #c8ccd2; }
+  select {
+    padding: 11px 10px; border: 1px solid #c8ccd2; border-radius: 6px;
+    font-size: 15px; font-family: inherit; background: #fff;
+  }
+  button.primary {
+    background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+    padding: 11px 22px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  button.primary:hover { background: var(--accent-dark); }
+  button.primary:disabled { background: #d8a09c; cursor: wait; }
+  .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .error {
+    display: none; background: var(--err-bg); border: 1px solid var(--err-line);
+    border-radius: 6px; padding: 12px 14px; margin-top: 16px; font-size: 14.5px;
+  }
+  .status { display: none; margin-top: 16px; color: var(--muted); font-size: 14.5px; }
+  #result { display: none; }
+  #result h2 { font-size: 19px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .meta { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+  video { width: 100%; border-radius: 6px; background: #000; display: block; }
+  audio { width: 100%; margin-top: 14px; display: block; }
+  .preview-note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  a.btn {
+    display: inline-block; text-decoration: none; border-radius: 6px;
+    padding: 11px 20px; font-size: 15px; font-weight: 600;
+  }
+  a.btn-video { background: var(--accent); color: #fff; }
+  a.btn-video:hover { background: var(--accent-dark); }
+  a.btn-audio { background: #fff; color: var(--ink); border: 1px solid #c8ccd2; }
+  a.btn-audio:hover { border-color: #9aa1ab; }
+  .expiry { font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
+  .expiry strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  h2.section { font-size: 21px; margin: 36px 0 6px; letter-spacing: -0.01em; }
+  .section-lede { color: var(--muted); margin: 0 0 18px; }
+  h3 { font-size: 16px; margin: 24px 0 6px; }
+  p { margin: 0 0 12px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13.5px; background: #eef0f2; padding: 1px 5px; border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); border-radius: 8px;
+    padding: 16px 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; margin: 10px 0 16px;
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .method { font-weight: 700; color: var(--ok); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  footer {
+    border-top: 1px solid var(--line); margin-top: 40px; padding: 22px 0 34px;
+    color: var(--muted); font-size: 14px;
+  }
+  footer a { color: var(--ink); }
+  @media (max-width: 560px) {
+    h1 { font-size: 24px; }
+    .card { padding: 18px; }
+    button.primary { width: 100%; }
+    a.btn { flex: 1; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand">yt-dl <span>by Gifted Tech</span></div>
+    <nav>
+      <a href="#download">Download</a>
+      <a href="#api">API docs</a>
+      <a href="https://github.com/mauricegift/yt-dl">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>YouTube downloader</h1>
+  <p class="lede">Paste a YouTube link to get the video as an MP4 with sound, or the
+  audio on its own as M4A. You can preview both in the browser before downloading.
+  This page is also the documentation for the API behind it.</p>
+
+  <section class="card" id="download">
+    <form id="dl-form">
+      <label for="url">YouTube video URL</label>
+      <div class="form-row">
+        <div class="url-box">
+          <input type="url" id="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false" required>
+          <button type="button" class="paste-btn" id="paste">Paste</button>
+        </div>
+        <select id="quality" aria-label="Quality">
+          <option value="360">360p</option>
+          <option value="480">480p</option>
+          <option value="720" selected>720p</option>
+          <option value="1080">1080p</option>
+        </select>
+        <button type="submit" class="primary" id="fetch-btn">Fetch</button>
+      </div>
+      <p class="hint">Works with watch, youtu.be and Shorts links. If the exact quality is not available, the closest one below it is used.</p>
+    </form>
+
+    <div class="status" id="status">Fetching video information…</div>
+    <div class="error" id="error"></div>
+
+    <div id="result">
+      <h2 id="r-title"></h2>
+      <p class="meta" id="r-meta"></p>
+
+      <video id="r-video" controls preload="none" playsinline></video>
+      <audio id="r-audio" controls preload="none"></audio>
+      <p class="preview-note">Press play to preview. The file is prepared on the server first, so playback may take a few seconds to start.</p>
+
+      <div class="actions">
+        <a class="btn btn-video" id="dl-video" href="#">Download video</a>
+        <a class="btn btn-audio" id="dl-audio" href="#">Download audio</a>
+      </div>
+      <p class="expiry">These links expire in <strong id="countdown">15:00</strong>. After that, fetch the video again for fresh links.</p>
+    </div>
+  </section>
+
+  <h2 class="section" id="api">API documentation</h2>
+  <p class="section-lede">The same service this page uses is available as a JSON API.
+  Every JSON response carries <code>"creator": "Gifted Tech"</code>, with the data under <code>results</code>.</p>
+
+  <div class="card">
+    <h3>Endpoints</h3>
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Description</th></tr>
+      <tr><td class="method">GET</td><td><code>/api/dl?url=…&amp;quality=720</code></td><td>Resolve a YouTube URL into download links.</td></tr>
+      <tr><td class="method">GET</td><td><code>/api/file/:token/video</code></td><td>MP4 video with sound. Plays inline in the browser; add <code>?download=1</code> to force a file download.</td></tr>
+      <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A. Same <code>?download=1</code> behaviour.</td></tr>
+      <tr><td class="method">GET</td><td><code>/health</code></td><td>Service status.</td></tr>
+    </table>
+
+    <h3>Get download links</h3>
+    <pre><code>curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&amp;quality=720"</code></pre>
+    <p><code>quality</code> is optional (default <code>720</code>). Use <code>360</code>, <code>480</code>, <code>720</code> or <code>1080</code>;
+    if that exact height is not available, the closest one below it is returned.</p>
+
+    <h3>Response</h3>
+    <pre><code>{
+  "creator": "Gifted Tech",
+  "results": {
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+    "author": "Blender",
+    "duration": 635,
+    "video": { "quality": "720p", "format": "mp4", "sizeBytes": 160143236 },
+    "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
+    "downloadUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/mux",
+    "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video",
+    "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio",
+    "tokenExpiresAt": "2026-12-19T14:04:37.943Z",
+    "tokenExpiresInSeconds": 900
+  }
+}</code></pre>
+    <p><code>videoUrl</code> and <code>downloadUrl</code> are the same complete MP4 with sound.
+    <code>audioUrl</code> is the audio-only M4A. Open a link directly to stream/preview it,
+    or append <code>?download=1</code> to download it as a file.</p>
+
+    <h3>Token expiry</h3>
+    <p>Download tokens are stored server-side (MongoDB) and expire
+    <strong>15 minutes</strong> after they are created. An expired link returns
+    <code>410 {"creator":"Gifted Tech","error":"token expired"}</code> — call
+    <code>/api/dl</code> again for fresh links. Errors in general return a top-level
+    <code>error</code> field with a human-readable message.</p>
+
+    <h3>Health check</h3>
+    <pre><code>curl "https://yt.gifted.co.ke/health"
+{"creator":"Gifted Tech","results":{"ok":true,...}}</code></pre>
+
+    <h3>Self-hosting</h3>
+    <p>yt-dl is open source. Clone it and run your own instance — the README covers
+    local and cloud (Atlas) MongoDB for the token cache, systemd and Docker
+    deployment, and optional <code>cookies.txt</code> support for age-restricted videos.</p>
+    <pre><code>git clone https://github.com/mauricegift/yt-dl.git
+cd yt-dl
+npm install
+node index.js</code></pre>
+    <p>Please use this public instance lightly, for testing. For regular or heavy
+    use, self-host your own.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    yt-dl by <strong>Gifted Tech</strong> ·
+    <a href="https://github.com/mauricegift/yt-dl">github.com/mauricegift/yt-dl</a> ·
+    Only download content you have the right to download.
+  </div>
+</footer>
+
+<script>
+(function () {
+  var form = document.getElementById('dl-form');
+  var urlInput = document.getElementById('url');
+  var quality = document.getElementById('quality');
+  var fetchBtn = document.getElementById('fetch-btn');
+  var status = document.getElementById('status');
+  var errorBox = document.getElementById('error');
+  var result = document.getElementById('result');
+  var countdownTimer = null;
+
+  document.getElementById('paste').addEventListener('click', function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      urlInput.focus();
+      return;
+    }
+    navigator.clipboard.readText().then(function (text) {
+      if (text) urlInput.value = text.trim();
+      urlInput.focus();
+    }).catch(function () { urlInput.focus(); });
+  });
+
+  function fmtDuration(sec) {
+    if (!sec && sec !== 0) return '';
+    sec = Math.round(sec);
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    var mm = h ? String(m).padStart(2, '0') : String(m);
+    return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes) return '';
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+    return Math.round(bytes / 1024) + ' KB';
+  }
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.style.display = 'block';
+  }
+
+  function startCountdown(seconds) {
+    var el = document.getElementById('countdown');
+    var left = seconds;
+    clearInterval(countdownTimer);
+    function tick() {
+      if (left < 0) left = 0;
+      var m = Math.floor(left / 60), s = left % 60;
+      el.textContent = m + ':' + String(s).padStart(2, '0');
+      if (left === 0) {
+        clearInterval(countdownTimer);
+        el.textContent = '0:00 — expired, fetch again';
+      }
+      left--;
+    }
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var url = urlInput.value.trim();
+    if (!url) return;
+    errorBox.style.display = 'none';
+    result.style.display = 'none';
+    status.style.display = 'block';
+    fetchBtn.disabled = true;
+    fetchBtn.textContent = 'Fetching…';
+
+    var api = '/api/dl?url=' + encodeURIComponent(url) + '&quality=' + encodeURIComponent(quality.value);
+    fetch(api)
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body.results) {
+          throw new Error(res.body.error || 'Something went wrong. Check the link and try again.');
+        }
+        var r = res.body.results;
+        document.getElementById('r-title').textContent = r.title || 'Untitled video';
+        var meta = [];
+        if (r.author) meta.push(r.author);
+        if (r.duration) meta.push(fmtDuration(r.duration));
+        if (r.video && r.video.quality) meta.push(r.video.quality + ' MP4' + (r.video.sizeBytes ? ' · ' + fmtSize(r.video.sizeBytes) : ''));
+        if (r.audio && r.audio.quality) meta.push(r.audio.quality + ' M4A' + (r.audio.sizeBytes ? ' · ' + fmtSize(r.audio.sizeBytes) : ''));
+        document.getElementById('r-meta').textContent = meta.join('  ·  ');
+
+        var video = document.getElementById('r-video');
+        var audio = document.getElementById('r-audio');
+        video.removeAttribute('src'); video.load();
+        audio.removeAttribute('src'); audio.load();
+        video.src = r.videoUrl;
+        audio.src = r.audioUrl;
+
+        document.getElementById('dl-video').href = r.videoUrl + '?download=1';
+        document.getElementById('dl-audio').href = r.audioUrl + '?download=1';
+
+        result.style.display = 'block';
+        startCountdown(r.tokenExpiresInSeconds || 900);
+        result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      })
+      .catch(function (err) {
+        showError(err.message || 'Network error. Please try again.');
+      })
+      .finally(function () {
+        status.style.display = 'none';
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = 'Fetch';
+      });
+  });
+})();
+</script>
+</body>
+</html>

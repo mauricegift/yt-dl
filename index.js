@@ -6,6 +6,7 @@
 //   lib/tokenStore.js MongoDB download-token cache (15-minute TTL)
 //   lib/routes.js     Express routes (/health, /api/dl, /api/file/...)
 //   lib/server.js     Express server setup
+//   public/index.html frontend + API documentation (GET /)
 //
 // Run: node index.js   (PORT/HOST/MONGODB_URI via environment)
 

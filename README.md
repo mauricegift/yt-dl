@@ -17,6 +17,10 @@ A public instance run by the creator is available for testing:
 
 **https://yt.gifted.co.ke**
 
+Open it in a browser: paste a YouTube link, preview the video/audio in the
+page, and download. The same page also contains the API documentation.
+Or use the API directly:
+
 Try it:
 
 ```sh
@@ -38,6 +42,8 @@ testing site lightly; for regular use, self-host your own instance.
 ```
 yt-dl/
 ├── index.js            # entry point (node index.js)
+├── public/
+│   └── index.html      # frontend + API documentation (served at GET /)
 ├── lib/
 │   ├── engine.js       # Innertube/HLS download engine
 │   ├── helpers.js      # small shared helpers
@@ -179,7 +185,19 @@ expire in about an hour, which is why the token lifetime is kept shorter.
 curl -o video.mp4 "http://localhost:3000/api/file/<token>/mux"
 ```
 
-Or just open `downloadUrl` in a browser.
+Or just open `downloadUrl` in a browser. File links are served **inline** by
+default, so browsers play/preview them (Range requests are supported for
+seeking). Append `?download=1` to force a file download with the video title
+as the filename. The built file is cached on the server until the token
+expires, so previewing and then downloading does not build it twice.
+
+### Web frontend
+
+`GET /` serves a small frontend (`public/index.html`, no build step, no
+external assets): paste a YouTube URL, pick a quality, preview the video and
+audio in the browser, and download either one. The page also contains the API
+documentation. It is served by the same Express app, so any deployment gets
+it automatically.
 
 ### Health check
 

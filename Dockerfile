@@ -9,6 +9,7 @@ COPY package.json ./
 RUN npm install --omit=dev
 COPY index.js ./
 COPY lib ./lib
+COPY public ./public
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
