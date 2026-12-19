@@ -771,6 +771,7 @@ function startServer(port = 3000) {
   const { promisify } = require('node:util');
   const execFileP = promisify(execFile);
   const app = express();
+  app.set('trust proxy', 'loopback');
   const tokens = new Map();
 
   app.get('/health', async (req, res) => {
@@ -794,7 +795,7 @@ function startServer(port = 3000) {
         return res.status(502).json({ error: 'No direct video/audio formats', clientUsed: parsed.clientUsed });
       }
       const token = crypto.randomBytes(16).toString('hex');
-      tokens.set(token, { video, audio, hls: parsed.hls || null, title: parsed.title, expires: Date.now() + 3600e3 });
+      tokens.set(token, { video, audio, hls: parsed.hls || null, title: parsed.title, clientUsed: parsed.clientUsed, expires: Date.now() + 3600e3 });
       const base = `${req.protocol}://${req.get('host')}`;
       res.json({
         title: parsed.title,
@@ -826,7 +827,28 @@ function startServer(port = 3000) {
     const tmp = await fsp.mkdtemp(pathMod.join(os.tmpdir(), 'yt-'));
     try {
       if (kind === 'video' || kind === 'audio') {
+        if (entry.hls) {
+          // Same VISIONOS HLS route as mux: direct ANDROID/IOS/VISIONOS
+          // stream URLs are quota-capped (~10%, then HTTP 403) without a
+          // platform PO token, but HLS segments download in full.
+          const playlistUrl = kind === 'video'
+            ? entry.hls.variantUrl
+            : (entry.hls.audioVariantUrl || entry.hls.variantUrl);
+          const ext = kind === 'video' ? 'mp4' : 'm4a';
+          console.log(`${kind}: route=visionos-hls height=${entry.hls.height} playlist=${kind === 'audio' && entry.hls.audioVariantUrl ? 'audio-rendition' : 'video-variant'}`);
+          const ts = pathMod.join(tmp, `${kind}.ts`);
+          await downloadHlsPlaylist(playlistUrl, ts, `${kind}/hls`);
+          const out = pathMod.join(tmp, `${kind}.${ext}`);
+          const map = kind === 'video' ? '0:v:0' : '0:a:0';
+          console.log(`${kind}: running ffmpeg remux to ${ext}`);
+          await execFileP('ffmpeg', ['-y', '-i', ts, '-map', map, '-c', 'copy', '-movflags', '+faststart', out], { timeout: 900000, maxBuffer: 16 * 1024 * 1024 });
+          console.log(`${kind}: done (visionos-hls)`);
+          return res.download(out, `${safe}.${ext}`, async () => {
+            await fsp.rm(tmp, { recursive: true, force: true });
+          });
+        }
         const fmt = kind === 'video' ? entry.video : entry.audio;
+        console.log(`${kind}: route=direct-fallback client=${entry.clientUsed || 'unknown'} itag=${fmt && fmt.itag}`);
         const dest = pathMod.join(tmp, `${kind}.${fmt.format}`);
         await downloadToFile(fmt, dest, kind);
         return res.download(dest, `${safe}.${fmt.format}`, async () => {
@@ -834,6 +856,7 @@ function startServer(port = 3000) {
         });
       }
       if (kind === 'mux') {
+        console.log(`mux: route=${entry.hls ? 'visionos-hls' : 'direct-fallback'} client=${entry.clientUsed || 'unknown'}`);
         const out = pathMod.join(tmp, 'out.mp4');
         if (entry.hls) {
           console.log(`mux: downloading HLS ${entry.hls.height}p (${entry.hls.segments} segments)`);
@@ -863,9 +886,13 @@ function startServer(port = 3000) {
       }
       return res.status(400).json({ error: 'kind must be mux, video or audio' });
     } catch (e) {
-      console.log(`/api/file/${kind} FAILED: ` + errDetail(e));
+      let msg = errDetail(e);
+      if (!entry.hls && /HTTP 403/.test(msg)) {
+        msg += ' (direct stream URL refused — quota-capped or expired, and no HLS route was available for this video)';
+      }
+      console.log(`/api/file/${kind} FAILED route=${entry.hls ? 'visionos-hls' : 'direct-fallback'}: ` + msg);
       await fsp.rm(tmp, { recursive: true, force: true });
-      if (!res.headersSent) res.status(500).json({ error: errDetail(e) });
+      if (!res.headersSent) res.status(500).json({ error: msg });
     }
   });
 
