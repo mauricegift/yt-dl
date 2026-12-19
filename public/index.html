@@ -163,7 +163,14 @@
           <option value="240">240p</option>
           <option value="480">480p</option>
           <option value="720" selected>720p</option>
+          <option value="1080">1080p</option>
           <option value="2160">2160p (4K)</option>
+        </select>
+        <select id="audio-quality" aria-label="Audio quality">
+          <option value="" selected>Audio: best</option>
+          <option value="128">Audio: 128 kbps</option>
+          <option value="192">Audio: 192 kbps</option>
+          <option value="320">Audio: 320 kbps</option>
         </select>
         <button type="submit" class="primary" id="fetch-btn">Fetch</button>
       </div>
@@ -205,11 +212,17 @@
 
     <h3>Get download links</h3>
     <pre><code>curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&amp;quality=720"</code></pre>
-    <p><code>quality</code> is optional (default <code>720</code>). Use <code>240</code>, <code>480</code>, <code>720</code> or <code>2160</code> (other numeric heights are also accepted);
+    <p><code>quality</code> is optional (default <code>720</code>). Use <code>240</code>, <code>480</code>, <code>720</code>, <code>1080</code> or <code>2160</code> (other numeric heights are also accepted);
     if that exact height is not available, the highest one below it is returned and
     <code>results.video.quality</code> / <code>results.hls.height</code> report what you actually get.
     The HLS download route currently offers at most 1080p, so a <code>2160</code> (4K) request
-    returns 1080p where the video has it — it does not fake 4K.</p>
+    returns 1080p where the video has it — it does not fake 4K. If a video has nothing
+    at or below the requested height, the lowest available above it is used.</p>
+    <p><code>audioQuality</code> is optional: <code>128</code>, <code>192</code> or <code>320</code> (kbps).
+    When set, the audio file is re-encoded to AAC at exactly that bitrate. When omitted,
+    you get the best source audio untouched. Honest note: YouTube's source audio is
+    typically ~128–160 kbps, so 192/320 produce a larger file that matches the requested
+    bitrate but does not sound better than the source.</p>
 
     <h3>Response</h3>
     <pre><code>{
@@ -267,6 +280,7 @@ node index.js</code></pre>
   var form = document.getElementById('dl-form');
   var urlInput = document.getElementById('url');
   var quality = document.getElementById('quality');
+  var audioQuality = document.getElementById('audio-quality');
   var fetchBtn = document.getElementById('fetch-btn');
   var status = document.getElementById('status');
   var errorBox = document.getElementById('error');
@@ -331,7 +345,8 @@ node index.js</code></pre>
     fetchBtn.disabled = true;
     fetchBtn.textContent = 'Fetching…';
 
-    var api = '/api/dl?url=' + encodeURIComponent(url) + '&quality=' + encodeURIComponent(quality.value);
+    var api = '/api/dl?url=' + encodeURIComponent(url) + '&quality=' + encodeURIComponent(quality.value)
+      + (audioQuality.value ? '&audioQuality=' + encodeURIComponent(audioQuality.value) : '');
     fetch(api)
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
       .then(function (res) {

@@ -130,12 +130,20 @@ GET /api/dl?url=<youtube-url>&quality=<height>
 
 - `url` (required): a YouTube watch URL, a `youtu.be` link, or a video ID.
 - `quality` (optional): maximum video height, default `720`. The frontend
-  offers `240`, `480`, `720` and `2160` (4K); other numeric heights are also
-  accepted. The highest available quality at or below the value is picked,
+  offers `240`, `480`, `720`, `1080` and `2160` (4K); other numeric heights
+  are also accepted. The highest available quality at or below the value is
+  picked (if a video has nothing at or below it, the lowest above is used),
   and `results.video.quality` / `results.hls.height` report the actual height
   served. Note: the VISIONOS HLS route currently offers at most **1080p**
   (verified on 4K/8K videos), so `quality=2160` returns 1080p where available
   rather than true 4K.
+- `audioQuality` (optional): `128`, `192` or `320` (kbps). When set, the
+  audio download is re-encoded to AAC (.m4a) at exactly that bitrate, and
+  `results.audio.quality` reports it (with `sourceQuality` showing what
+  YouTube provides). When omitted, the best source audio is served untouched
+  (stream copy). Honest note: YouTube's source audio is typically
+  ~128–160 kbps AAC/Opus, so `192`/`320` give a larger file matching the
+  requested bitrate, not better sound.
 
 Example:
 
