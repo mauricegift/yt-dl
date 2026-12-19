@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2"},"description":"Cookie-free YouTube video downloader API (Express + Innertube, no yt-dlp)","engines":{"node":">=18"},"main":"yt.js","name":"yt-dl","scripts":{"start":"node yt.js"},"version":"1.0.0"}

@@ -1,0 +1,6 @@
+node_modules
+*.log
+cookies.txt
+*.mp4
+*.m4a
+.git
