@@ -55,6 +55,7 @@ yt-dl/
 │   └── cookies.txt.example
 ├── package.json
 ├── Dockerfile
+├── LICENSE             # MIT License
 └── README.md
 ```
 
@@ -215,11 +216,12 @@ previewing and then downloading does not build it twice.
 
 ### Web frontend
 
-`GET /` serves a small frontend (`public/index.html`, no build step, no
-external assets): paste a YouTube URL, pick a quality, preview the video and
-audio in the browser, and download either one. The page also contains the API
-documentation. It is served by the same Express app, so any deployment gets
-it automatically.
+`GET /` serves a responsive frontend (`public/index.html`, no build step, no
+external assets): paste a YouTube URL, pick video/audio quality, preview the
+video and audio in the browser, and download either one. On mobile the header
+collapses into a slide-in side menu. The page also contains the API
+documentation and self-hosting notes. It is served by the same Express app,
+so any deployment gets it automatically.
 
 ### Health check
 
@@ -499,3 +501,9 @@ your own machine only, and after exporting log out and do not use that
 account again (see [Optional: cookies.txt](#optional-cookiestxt)). It is
 listed in `.gitignore` and `.dockerignore` so it is not committed or baked
 into an image by accident.
+
+## License
+
+[MIT](LICENSE) © 2026 Gifted Tech. You are free to use, copy, modify and
+distribute this software, including commercially, as long as the copyright
+and permission notice stay in the copies. It comes with no warranty.
