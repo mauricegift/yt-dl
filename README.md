@@ -6,6 +6,11 @@ account, no cookies needed for ordinary public videos.
 It talks to YouTube's Innertube API directly, downloads the video and audio
 through your own server, and muxes them into one MP4 with ffmpeg.
 
+Download links are backed by tokens cached in **MongoDB** with a
+**15-minute expiry**, so links keep working across server restarts. You can
+host MongoDB locally on the same machine/VPS, or use a cloud MongoDB URI
+(MongoDB Atlas) — see [MongoDB token cache](#mongodb-token-cache).
+
 ## How it works
 
 1. It first tries the **VISIONOS** client (Apple Vision Pro) with an anonymous
@@ -59,6 +64,7 @@ You should see `{"ok":true,...}`.
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` to keep it private to the machine |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
 | `POT_PROVIDER_URL` | `http://127.0.0.1:4416` | Optional bgutil PO token provider, only used for the `/health` status check |
 | `YOUTUBE_COOKIES_FILE` | _(none)_ | Optional `cookies.txt` fallback, only tried if cookie-free requests are blocked |
 | `YOUTUBE_COOKIE_HEADER` | _(none)_ | Optional raw `Cookie` header fallback |
@@ -100,19 +106,24 @@ Response:
   "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
   "downloadUrl": "http://localhost:3000/api/file/<token>/mux",
   "videoUrl": "http://localhost:3000/api/file/<token>/video",
-  "audioUrl": "http://localhost:3000/api/file/<token>/audio"
+  "audioUrl": "http://localhost:3000/api/file/<token>/audio",
+  "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
+  "tokenExpiresInSeconds": 900
 }
 ```
 
 The links use whatever hostname or IP you used to reach the API, so if you
-open it through your server's IP or domain, the links match. Links expire
-after 1 hour.
+open it through your server's IP or domain, the links match. **Links expire
+15 minutes after they are created** (`tokenExpiresAt` in the response);
+after that the API returns `410 {"error":"token expired"}` and you simply
+call `/api/dl` again for fresh links. The underlying Google stream links
+expire in about an hour, which is why the token lifetime is kept shorter.
 
 ### Download the file
 
-- `downloadUrl` — the complete MP4 with video and audio. This is the one you
-  normally want.
-- `videoUrl` — video only.
+- `videoUrl` — the complete MP4 **with sound** (video + audio muxed). This
+  is the one you normally want. There is no muted video-only download.
+- `downloadUrl` — alias of the same muxed MP4 (`/mux` instead of `/video`).
 - `audioUrl` — audio only (M4A).
 
 ```sh
@@ -127,7 +138,65 @@ Or just open `downloadUrl` in a browser.
 GET /health
 ```
 
-Returns `{"ok":true}` plus the status of the optional PO token provider.
+Returns `{"ok":true}` plus the status of the optional PO token provider and
+the token store in use (`"tokenStore":"mongodb"` or `"memory"`).
+
+## MongoDB token cache
+
+Every `/api/dl` call creates a download token. The token (video ID, title,
+quality, and the resolved stream/HLS URLs) is stored in MongoDB in the
+`download_tokens` collection with a TTL index on `expiresAt`, so MongoDB
+deletes it automatically **15 minutes** after creation. Storing tokens in
+the database means download links keep working even if the yt-dl server
+restarts within those 15 minutes. If the stored Google URLs go stale
+before the token expires, the server re-resolves them from the stored
+video ID once before giving up.
+
+Set the connection with the `MONGODB_URI` environment variable. You have
+two options:
+
+### Option A: Host MongoDB locally (same machine/VPS)
+
+With Docker (bound to localhost only, so it is not exposed to the
+internet, with a named volume so data persists):
+
+```sh
+docker run --name yt-dl-mongo -d --restart unless-stopped \
+  -p 127.0.0.1:27017:27017 -v yt-dl-mongo-data:/data/db mongo:7
+```
+
+Or install MongoDB from your distro's packages / the official MongoDB
+repositories and run it as a service. Either way, yt-dl connects via
+localhost by default, so no configuration is needed:
+
+```sh
+MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl node yt.js
+```
+
+### Option B: Cloud MongoDB (MongoDB Atlas)
+
+1. Create a free cluster at [mongodb.com](https://www.mongodb.com)
+   (MongoDB Atlas).
+2. Create a database user and allow your server's IP address in the
+   cluster's Network Access settings.
+3. Copy the connection string Atlas gives you and use it as
+   `MONGODB_URI`:
+
+```sh
+MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/yt-dl?retryWrites=true&w=majority" node yt.js
+```
+
+Keep the real URI (it contains your password) out of git — put it in your
+environment, a systemd unit, or an uncommitted `.env` file. See
+`.env.example` for a template.
+
+### If MongoDB is down
+
+yt-dl still works: it logs a clear warning
+(`WARNING: MongoDB unreachable ... falling back to in-memory tokens`) and
+keeps tokens in memory instead. The only downside is that download links
+stop working if the server restarts before they expire. Check
+`GET /health` — `"tokenStore"` tells you which store is active.
 
 ## Optional: PO token provider
 
@@ -157,6 +226,7 @@ User=youruser
 WorkingDirectory=/path/to/yt-dl
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
+Environment=MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl
 ExecStart=/usr/bin/env node yt.js
 Restart=on-failure
 RestartSec=3
@@ -236,7 +306,10 @@ curl http://127.0.0.1:3000/health
 ```
 
 Binding to `127.0.0.1` keeps it private to the machine; put the reverse
-proxy above in front if you need outside access. To also run the optional
+proxy above in front if you need outside access. For the token cache, pass
+`-e MONGODB_URI=...` pointing at a local MongoDB container (see
+[MongoDB token cache](#mongodb-token-cache)) or a cloud Atlas URI; without
+a reachable MongoDB it falls back to in-memory tokens. To also run the optional
 PO token provider, add the bgutil container from the section above and pass
 `-e POT_PROVIDER_URL=http://host.docker.internal:4416` (or run both on the
 same Docker network).
@@ -249,6 +322,7 @@ ffmpeg. Set these environment variables on the platform:
 ```
 HOST=0.0.0.0
 PORT=<the port the platform gives you, often injected automatically>
+MONGODB_URI=<cloud MongoDB Atlas URI, so tokens survive restarts>
 ```
 
 Notes for PaaS hosting:

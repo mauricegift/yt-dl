@@ -21,6 +21,10 @@
 //   Higher qualities are video-only adaptive streams (hasAudio: false)
 //   and must be muxed with an audio stream (e.g. ffmpeg).
 // - Download URLs expire (see expiresInSeconds) and are IP-bound.
+// - API download tokens are stored in MongoDB (MONGODB_URI env, default
+//   mongodb://127.0.0.1:27017/yt-dl) with a 15-minute TTL, so links keep
+//   working across server restarts. If MongoDB is unreachable the server
+//   falls back to in-memory tokens and logs a warning.
 // - Some clients return signatureCipher instead of a direct URL; those
 //   formats are reported with downloadUrl: null / needsDecipher: true,
 //   and the parser prefers clients that return direct URLs.
@@ -772,15 +776,103 @@ function startServer(port = 3000) {
   const execFileP = promisify(execFile);
   const app = express();
   app.set('trust proxy', 'loopback');
-  const tokens = new Map();
+
+  // ---- Download token store (MongoDB, 15-minute TTL) ---------------------
+  // Tokens are stored in MongoDB so download links survive a server
+  // restart. A TTL index on expiresAt deletes each token 15 minutes after
+  // it was created; after that the link is rejected as expired. The
+  // underlying Google stream/HLS URLs also expire, so if a stored entry's
+  // URLs go stale before the token does, the download handler re-resolves
+  // them from the stored video ID once before failing.
+  // Connection: MONGODB_URI env var (local MongoDB or a cloud URI such as
+  // MongoDB Atlas). Default: mongodb://127.0.0.1:27017/yt-dl
+  // If MongoDB is unreachable, tokens fall back to an in-memory Map (lost
+  // on restart) and a warning is logged, so the API still works.
+  const TOKEN_TTL_MS = 15 * 60 * 1000;
+  const memoryTokens = new Map();
+  let mongoCollection = null;
+  let tokenStoreKind = 'memory';
+
+  function redactMongoUri(uri) {
+    try {
+      const u = new URL(uri);
+      return `${u.protocol}//${u.host}${u.pathname}`;
+    } catch {
+      return '(unparseable MONGODB_URI)';
+    }
+  }
+
+  async function initTokenStore() {
+    const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/yt-dl';
+    try {
+      const { MongoClient } = require('mongodb');
+      const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
+      await client.connect();
+      let dbName = 'yt-dl';
+      try {
+        const fromUri = new URL(uri).pathname.replace(/^\//, '');
+        if (fromUri) dbName = decodeURIComponent(fromUri);
+      } catch { /* keep default db name */ }
+      mongoCollection = client.db(dbName).collection('download_tokens');
+      await mongoCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+      tokenStoreKind = 'mongodb';
+      console.log(`token store: MongoDB connected (${redactMongoUri(uri)}), TTL ${TOKEN_TTL_MS / 60000} minutes`);
+    } catch (e) {
+      mongoCollection = null;
+      tokenStoreKind = 'memory';
+      console.log(`WARNING: MongoDB unreachable at ${redactMongoUri(uri)} (${errDetail(e)}); ` +
+        'falling back to in-memory tokens (links will not survive a restart)');
+    }
+  }
+  const tokenStoreReady = initTokenStore();
+
+  async function saveToken(token, entry) {
+    await tokenStoreReady;
+    if (mongoCollection) {
+      try {
+        await mongoCollection.replaceOne({ _id: token }, { _id: token, ...entry }, { upsert: true });
+        return;
+      } catch (e) {
+        console.log('WARNING: MongoDB token save failed, using memory: ' + errDetail(e));
+      }
+    }
+    memoryTokens.set(token, entry);
+  }
+
+  async function loadToken(token) {
+    await tokenStoreReady;
+    if (mongoCollection) {
+      try {
+        const doc = await mongoCollection.findOne({ _id: token });
+        if (doc) return doc;
+      } catch (e) {
+        console.log('WARNING: MongoDB token lookup failed, checking memory: ' + errDetail(e));
+      }
+    }
+    return memoryTokens.get(token) || null;
+  }
+
+  async function updateToken(token, patch) {
+    if (mongoCollection) {
+      try {
+        await mongoCollection.updateOne({ _id: token }, { $set: patch });
+        return;
+      } catch (e) {
+        console.log('WARNING: MongoDB token update failed: ' + errDetail(e));
+      }
+    }
+    const entry = memoryTokens.get(token);
+    if (entry) Object.assign(entry, patch);
+  }
 
   app.get('/health', async (req, res) => {
+    await tokenStoreReady;
     let potProvider = 'unreachable';
     try {
       const r = await fetch(POT_PROVIDER_URL + '/ping', { signal: AbortSignal.timeout(2000) });
       if (r.ok) potProvider = await r.json();
     } catch { /* provider optional */ }
-    res.json({ ok: true, potProvider });
+    res.json({ ok: true, potProvider, tokenStore: tokenStoreKind, tokenTtlMinutes: TOKEN_TTL_MS / 60000 });
   });
 
   app.get('/api/dl', async (req, res) => {
@@ -795,7 +887,21 @@ function startServer(port = 3000) {
         return res.status(502).json({ error: 'No direct video/audio formats', clientUsed: parsed.clientUsed });
       }
       const token = crypto.randomBytes(16).toString('hex');
-      tokens.set(token, { video, audio, hls: parsed.hls || null, title: parsed.title, clientUsed: parsed.clientUsed, expires: Date.now() + 3600e3 });
+      const now = new Date();
+      const entry = {
+        videoId: parsed.videoId || extractVideoId(url),
+        sourceUrl: url,
+        quality,
+        video, audio,
+        hls: parsed.hls || null,
+        title: parsed.title,
+        author: parsed.author,
+        duration: parsed.duration,
+        clientUsed: parsed.clientUsed,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + TOKEN_TTL_MS),
+      };
+      await saveToken(token, entry);
       const base = `${req.protocol}://${req.get('host')}`;
       res.json({
         title: parsed.title,
@@ -807,9 +913,13 @@ function startServer(port = 3000) {
         hls: parsed.hls ? { height: parsed.hls.height, codecs: parsed.hls.codecs, segments: parsed.hls.segments } : null,
         video: video ? { quality: video.quality, format: video.format, sizeBytes: video.sizeBytes, itag: video.itag } : null,
         audio: audio ? { quality: audio.quality, format: audio.format, sizeBytes: audio.sizeBytes, itag: audio.itag } : null,
+        // videoUrl is the complete video WITH sound (muxed). There is no
+        // muted video-only download anymore. downloadUrl is an alias.
         downloadUrl: `${base}/api/file/${token}/mux`,
         videoUrl: `${base}/api/file/${token}/video`,
         audioUrl: `${base}/api/file/${token}/audio`,
+        tokenExpiresAt: entry.expiresAt.toISOString(),
+        tokenExpiresInSeconds: TOKEN_TTL_MS / 1000,
       });
     } catch (e) {
       console.log('/api/dl FAILED: ' + errDetail(e));
@@ -817,81 +927,108 @@ function startServer(port = 3000) {
     }
   });
 
-  app.get('/api/file/:token/:kind', async (req, res) => {
-    const entry = tokens.get(req.params.token);
-    const kind = req.params.kind;
-    if (!entry || entry.expires < Date.now()) {
-      return res.status(404).json({ error: 'Token not found or expired' });
-    }
+  // Build the file for a token. kind: 'video' and 'mux' both produce the
+  // muxed MP4 (video + sound); 'audio' produces audio-only M4A.
+  async function buildDownload(entry, kind, tmp) {
     const safe = (entry.title || 'video').replace(/[^\w\- ]+/g, '').trim() || 'video';
-    const tmp = await fsp.mkdtemp(pathMod.join(os.tmpdir(), 'yt-'));
+    if (kind === 'audio') {
+      if (entry.hls) {
+        const playlistUrl = entry.hls.audioVariantUrl || entry.hls.variantUrl;
+        console.log(`audio: route=visionos-hls height=${entry.hls.height} playlist=${entry.hls.audioVariantUrl ? 'audio-rendition' : 'video-variant'}`);
+        const ts = pathMod.join(tmp, 'audio.ts');
+        await downloadHlsPlaylist(playlistUrl, ts, 'audio/hls');
+        const out = pathMod.join(tmp, 'audio.m4a');
+        console.log('audio: running ffmpeg remux to m4a');
+        await execFileP('ffmpeg', ['-y', '-i', ts, '-map', '0:a:0', '-c', 'copy', '-movflags', '+faststart', out], { timeout: 900000, maxBuffer: 16 * 1024 * 1024 });
+        console.log('audio: done (visionos-hls)');
+        return { file: out, filename: `${safe}.m4a` };
+      }
+      const fmt = entry.audio;
+      if (!fmt) throw new Error('No audio format stored for this token');
+      console.log(`audio: route=direct-fallback client=${entry.clientUsed || 'unknown'} itag=${fmt.itag}`);
+      const dest = pathMod.join(tmp, `audio.${fmt.format}`);
+      await downloadToFile(fmt, dest, 'audio');
+      return { file: dest, filename: `${safe}.${fmt.format}` };
+    }
+
+    // kind 'video' or 'mux': complete MP4 with sound.
+    console.log(`${kind}: route=${entry.hls ? 'visionos-hls' : 'direct-fallback'} client=${entry.clientUsed || 'unknown'} (muxed video+audio)`);
+    const out = pathMod.join(tmp, 'out.mp4');
+    if (entry.hls) {
+      console.log(`${kind}: downloading HLS ${entry.hls.height}p (${entry.hls.segments} segments)`);
+      const vTs = pathMod.join(tmp, 'video.ts');
+      await downloadHlsPlaylist(entry.hls.variantUrl, vTs, `${kind}/hls-video`);
+      const ffArgs = ['-y', '-i', vTs];
+      if (entry.hls.audioVariantUrl) {
+        const aTs = pathMod.join(tmp, 'audio.ts');
+        await downloadHlsPlaylist(entry.hls.audioVariantUrl, aTs, `${kind}/hls-audio`);
+        ffArgs.push('-i', aTs, '-map', '0:v:0', '-map', '1:a:0');
+      }
+      ffArgs.push('-c', 'copy', '-movflags', '+faststart', out);
+      console.log(`${kind}: running ffmpeg mux`);
+      await execFileP('ffmpeg', ffArgs, { timeout: 900000, maxBuffer: 16 * 1024 * 1024 });
+    } else {
+      if (!entry.video || !entry.audio) throw new Error('No video/audio formats stored for this token');
+      const vDest = pathMod.join(tmp, `video.${entry.video.format}`);
+      const aDest = pathMod.join(tmp, `audio.${entry.audio.format}`);
+      await downloadToFile(entry.video, vDest, `${kind}/video`);
+      await downloadToFile(entry.audio, aDest, `${kind}/audio`);
+      console.log(`${kind}: running ffmpeg mux`);
+      await execFileP('ffmpeg', ['-y', '-i', vDest, '-i', aDest, '-c', 'copy', '-movflags', '+faststart', out], { timeout: 600000 });
+    }
+    console.log(`${kind}: done`);
+    return { file: out, filename: `${safe}.mp4` };
+  }
+
+  app.get('/api/file/:token/:kind', async (req, res) => {
+    const kind = req.params.kind;
+    if (!['video', 'audio', 'mux'].includes(kind)) {
+      return res.status(400).json({ error: 'kind must be video, audio or mux' });
+    }
+    const entry = await loadToken(req.params.token);
+    if (!entry) {
+      return res.status(404).json({ error: 'Token not found' });
+    }
+    if (new Date(entry.expiresAt).getTime() <= Date.now()) {
+      return res.status(410).json({ error: 'token expired' });
+    }
+    const tmpDirs = [];
+    const cleanup = async () => {
+      for (const d of tmpDirs) await fsp.rm(d, { recursive: true, force: true });
+    };
     try {
-      if (kind === 'video' || kind === 'audio') {
-        if (entry.hls) {
-          // Same VISIONOS HLS route as mux: direct ANDROID/IOS/VISIONOS
-          // stream URLs are quota-capped (~10%, then HTTP 403) without a
-          // platform PO token, but HLS segments download in full.
-          const playlistUrl = kind === 'video'
-            ? entry.hls.variantUrl
-            : (entry.hls.audioVariantUrl || entry.hls.variantUrl);
-          const ext = kind === 'video' ? 'mp4' : 'm4a';
-          console.log(`${kind}: route=visionos-hls height=${entry.hls.height} playlist=${kind === 'audio' && entry.hls.audioVariantUrl ? 'audio-rendition' : 'video-variant'}`);
-          const ts = pathMod.join(tmp, `${kind}.ts`);
-          await downloadHlsPlaylist(playlistUrl, ts, `${kind}/hls`);
-          const out = pathMod.join(tmp, `${kind}.${ext}`);
-          const map = kind === 'video' ? '0:v:0' : '0:a:0';
-          console.log(`${kind}: running ffmpeg remux to ${ext}`);
-          await execFileP('ffmpeg', ['-y', '-i', ts, '-map', map, '-c', 'copy', '-movflags', '+faststart', out], { timeout: 900000, maxBuffer: 16 * 1024 * 1024 });
-          console.log(`${kind}: done (visionos-hls)`);
-          return res.download(out, `${safe}.${ext}`, async () => {
-            await fsp.rm(tmp, { recursive: true, force: true });
-          });
-        }
-        const fmt = kind === 'video' ? entry.video : entry.audio;
-        console.log(`${kind}: route=direct-fallback client=${entry.clientUsed || 'unknown'} itag=${fmt && fmt.itag}`);
-        const dest = pathMod.join(tmp, `${kind}.${fmt.format}`);
-        await downloadToFile(fmt, dest, kind);
-        return res.download(dest, `${safe}.${fmt.format}`, async () => {
-          await fsp.rm(tmp, { recursive: true, force: true });
+      let tmp = await fsp.mkdtemp(pathMod.join(os.tmpdir(), 'yt-'));
+      tmpDirs.push(tmp);
+      let built;
+      try {
+        built = await buildDownload(entry, kind, tmp);
+      } catch (firstErr) {
+        // Stored Google/HLS URLs may have expired before the token did.
+        // Re-resolve once from the stored video ID (token expiry unchanged).
+        if (!entry.videoId) throw firstErr;
+        console.log(`/api/file/${kind}: stored URLs failed (${errDetail(firstErr)}); re-resolving video ${entry.videoId}`);
+        const parsed = await parseMedia(entry.sourceUrl || entry.videoId, { quality: entry.quality || 720 });
+        const { video, audio } = pickFormats(parsed, entry.quality || 720);
+        if (!parsed.hls && (!video || !audio)) throw firstErr;
+        entry.video = video;
+        entry.audio = audio;
+        entry.hls = parsed.hls || null;
+        entry.clientUsed = parsed.clientUsed;
+        await updateToken(req.params.token, {
+          video, audio, hls: entry.hls, clientUsed: entry.clientUsed,
         });
+        tmp = await fsp.mkdtemp(pathMod.join(os.tmpdir(), 'yt-'));
+        tmpDirs.push(tmp);
+        built = await buildDownload(entry, kind, tmp);
       }
-      if (kind === 'mux') {
-        console.log(`mux: route=${entry.hls ? 'visionos-hls' : 'direct-fallback'} client=${entry.clientUsed || 'unknown'}`);
-        const out = pathMod.join(tmp, 'out.mp4');
-        if (entry.hls) {
-          console.log(`mux: downloading HLS ${entry.hls.height}p (${entry.hls.segments} segments)`);
-          const vTs = pathMod.join(tmp, 'video.ts');
-          await downloadHlsPlaylist(entry.hls.variantUrl, vTs, 'mux/hls-video');
-          const ffArgs = ['-y', '-i', vTs];
-          if (entry.hls.audioVariantUrl) {
-            const aTs = pathMod.join(tmp, 'audio.ts');
-            await downloadHlsPlaylist(entry.hls.audioVariantUrl, aTs, 'mux/hls-audio');
-            ffArgs.push('-i', aTs, '-map', '0:v:0', '-map', '1:a:0');
-          }
-          ffArgs.push('-c', 'copy', '-movflags', '+faststart', out);
-          console.log('mux: running ffmpeg');
-          await execFileP('ffmpeg', ffArgs, { timeout: 900000, maxBuffer: 16 * 1024 * 1024 });
-        } else {
-          const vDest = pathMod.join(tmp, `video.${entry.video.format}`);
-          const aDest = pathMod.join(tmp, `audio.${entry.audio.format}`);
-          await downloadToFile(entry.video, vDest, 'mux/video');
-          await downloadToFile(entry.audio, aDest, 'mux/audio');
-          console.log('mux: running ffmpeg');
-          await execFileP('ffmpeg', ['-y', '-i', vDest, '-i', aDest, '-c', 'copy', '-movflags', '+faststart', out], { timeout: 600000 });
-        }
-        console.log('mux: done');
-        return res.download(out, `${safe}.mp4`, async () => {
-          await fsp.rm(tmp, { recursive: true, force: true });
-        });
-      }
-      return res.status(400).json({ error: 'kind must be mux, video or audio' });
+      return res.download(built.file, built.filename, cleanup);
     } catch (e) {
       let msg = errDetail(e);
       if (!entry.hls && /HTTP 403/.test(msg)) {
         msg += ' (direct stream URL refused — quota-capped or expired, and no HLS route was available for this video)';
       }
       console.log(`/api/file/${kind} FAILED route=${entry.hls ? 'visionos-hls' : 'direct-fallback'}: ` + msg);
-      await fsp.rm(tmp, { recursive: true, force: true });
+      await cleanup();
       if (!res.headersSent) res.status(500).json({ error: msg });
     }
   });
