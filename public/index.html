@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>yt-dl — YouTube Downloader API | Gifted Tech</title>
-<meta name="description" content="Download YouTube videos (MP4 with sound) and audio (M4A). Free testing frontend and API documentation by Gifted Tech.">
+<meta name="description" content="Download YouTube videos (MP4 with sound) and audio (M4A or MP3). Free testing frontend and API documentation by Gifted Tech.">
 <style>
   :root {
     --ink: #191c20;
@@ -214,7 +214,7 @@
   label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
   .form-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px 170px auto;
+    grid-template-columns: minmax(0, 1fr) 140px 160px 140px auto;
     gap: 10px;
     align-items: end;
   }
@@ -377,7 +377,8 @@
 
   /* ---------- Responsive ---------- */
   @media (max-width: 900px) {
-    .form-grid { grid-template-columns: minmax(0, 1fr) 140px 160px; }
+    .form-grid { grid-template-columns: 1fr 1fr 1fr; }
+    .form-grid .url-field { grid-column: 1 / -1; }
     .form-grid .fetch-field { grid-column: 1 / -1; }
     button.primary { width: 100%; }
     .player-grid { grid-template-columns: 1fr; }
@@ -465,7 +466,7 @@
 <main class="wrap" id="top">
   <h1>YouTube downloader</h1>
   <p class="lede">Paste a YouTube link to get the video as an MP4 with sound, or the
-  audio on its own as M4A. You can preview both in the browser before downloading.
+  audio on its own as M4A or MP3. You can preview both in the browser before downloading.
   This page is also the documentation for the API behind it.</p>
 
   <section class="card" id="download">
@@ -495,6 +496,13 @@
             <option value="128">128 kbps</option>
             <option value="192">192 kbps</option>
             <option value="320">320 kbps</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="audio-format">Audio format</label>
+          <select id="audio-format">
+            <option value="m4a" selected>M4A</option>
+            <option value="mp3">MP3</option>
           </select>
         </div>
         <div class="field fetch-field">
@@ -545,7 +553,7 @@
         <tr><th>Method</th><th>Path</th><th>Description</th></tr>
         <tr><td class="method">GET</td><td><code>/api/dl?url=…&amp;quality=720</code></td><td>Resolve a YouTube URL into streaming and download links.</td></tr>
         <tr><td class="method">GET</td><td><code>/api/file/:token/video</code></td><td>MP4 video with sound, streamed inline (plays in the browser). Add <code>?download=true</code> to download it as a file instead.</td></tr>
-        <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A, streamed inline. Same <code>?download=true</code> behaviour.</td></tr>
+        <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A (or MP3), streamed inline. Same <code>?download=true</code> behaviour.</td></tr>
         <tr><td class="method">GET</td><td><code>/health</code></td><td>Service status.</td></tr>
       </table>
     </div>
@@ -563,6 +571,14 @@
     you get the best source audio untouched. Honest note: YouTube's source audio is
     typically ~128–160 kbps, so 192/320 produce a larger file that matches the requested
     bitrate but does not sound better than the source.</p>
+    <p><code>audioFormat</code> is optional: <code>m4a</code> (default) or <code>mp3</code>.
+    M4A is the original AAC audio, served fast with no quality loss. MP3 plays on
+    more devices but is converted on the server (192 kbps unless
+    <code>audioQuality</code> says otherwise), which takes a few seconds for a song
+    and longer for long videos. Self-hosters can change the default for their whole
+    instance with the <code>AUDIO_FORMAT</code> environment variable
+    (<code>M4A</code> or <code>MP3</code>); the per-request parameter wins over it.
+    <code>results.audio.format</code> reports the format you actually get.</p>
 
     <h3>Response</h3>
     <pre><code>{
@@ -587,7 +603,7 @@
 }</code></pre>
     <p>The links come in two groups. <code>streaming.videoUrl</code> /
     <code>streaming.audioUrl</code> play inline in the browser (the video is the
-    complete MP4 with sound; the audio is M4A only). <code>download.videoUrl</code> /
+    complete MP4 with sound; the audio is M4A by default, or MP3 if requested). <code>download.videoUrl</code> /
     <code>download.audioUrl</code> are the same links with <code>?download=true</code>
     appended — opening one starts the file download immediately.</p>
 
@@ -668,6 +684,7 @@ node index.js</code></pre>
   var urlInput = document.getElementById('url');
   var quality = document.getElementById('quality');
   var audioQuality = document.getElementById('audio-quality');
+  var audioFormat = document.getElementById('audio-format');
   var fetchBtn = document.getElementById('fetch-btn');
   var status = document.getElementById('status');
   var errorBox = document.getElementById('error');
@@ -733,7 +750,8 @@ node index.js</code></pre>
     fetchBtn.textContent = 'Fetching…';
 
     var api = '/api/dl?url=' + encodeURIComponent(url) + '&quality=' + encodeURIComponent(quality.value)
-      + (audioQuality.value ? '&audioQuality=' + encodeURIComponent(audioQuality.value) : '');
+      + (audioQuality.value ? '&audioQuality=' + encodeURIComponent(audioQuality.value) : '')
+      + '&audioFormat=' + encodeURIComponent(audioFormat.value);
     fetch(api)
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
       .then(function (res) {
@@ -746,7 +764,7 @@ node index.js</code></pre>
         if (r.author) meta.push(r.author);
         if (r.duration) meta.push(fmtDuration(r.duration));
         if (r.video && r.video.quality) meta.push(r.video.quality + ' MP4' + (r.video.sizeBytes ? ' · ' + fmtSize(r.video.sizeBytes) : ''));
-        if (r.audio && r.audio.quality) meta.push(r.audio.quality + ' M4A' + (r.audio.sizeBytes ? ' · ' + fmtSize(r.audio.sizeBytes) : ''));
+        if (r.audio && r.audio.quality) meta.push(r.audio.quality + ' ' + (r.audio.format || 'm4a').toUpperCase() + (r.audio.sizeBytes ? ' · ' + fmtSize(r.audio.sizeBytes) : ''));
         document.getElementById('r-meta').textContent = meta.join('  ·  ');
 
         var video = document.getElementById('r-video');

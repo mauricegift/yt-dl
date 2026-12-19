@@ -112,6 +112,7 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` to keep it private to the machine |
+| `AUDIO_FORMAT` | `M4A` | Default audio format: `M4A` (original AAC, fast, no conversion) or `MP3` (converted on the server, wider player compatibility). Case-insensitive; an invalid value logs a warning and falls back to `M4A`. A per-request `audioFormat` parameter overrides it |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
 | `POT_PROVIDER_URL` | `http://127.0.0.1:4416` | Optional bgutil PO token provider, only used for the `/health` status check |
 | `YOUTUBE_COOKIES_FILE` | _(none)_ | Optional `cookies.txt` fallback, only tried if cookie-free requests are blocked |
@@ -142,12 +143,24 @@ GET /api/dl?url=<youtube-url>&quality=<height>
   (verified on 4K/8K videos), so `quality=2160` returns 1080p where available
   rather than true 4K.
 - `audioQuality` (optional): `128`, `192` or `320` (kbps). When set, the
-  audio download is re-encoded to AAC (.m4a) at exactly that bitrate, and
+  audio download is re-encoded at exactly that bitrate, and
   `results.audio.quality` reports it (with `sourceQuality` showing what
-  YouTube provides). When omitted, the best source audio is served untouched
+  YouTube provides). When omitted, M4A is the best source audio untouched
   (stream copy). Honest note: YouTube's source audio is typically
   ~128–160 kbps AAC/Opus, so `192`/`320` give a larger file matching the
   requested bitrate, not better sound.
+- `audioFormat` (optional): `m4a` or `mp3` (case-insensitive). Default is
+  the server's `AUDIO_FORMAT` environment variable, itself defaulting to
+  `M4A`; the per-request parameter wins over the environment.
+  `results.audio.format` reports the format served. **M4A** is the original
+  AAC audio — best quality, no conversion, fast. **MP3** plays on more
+  devices/players but is transcoded on the server with ffmpeg
+  (libmp3lame) at `audioQuality` kbps, or 192 kbps if `audioQuality` is
+  omitted (MP3 needs more bits than AAC for similar quality). Conversion
+  time (measured on the live server, 8 vCPU): a 4:28 song converted in ~4 s and a 10:35 video in ~9 s (ffmpeg time only; fetching the audio from YouTube adds a few seconds more), and a synthetic 60-minute file took ~53 s — roughly 65x realtime, so about a minute of conversion per hour of audio. The built file
+  is cached until the token expires, so previewing and then downloading
+  does not convert twice. For long videos, M4A is the faster choice, which
+  is why it is the default.
 
 Example:
 
@@ -202,7 +215,8 @@ The links come in two groups:
 - `streaming.videoUrl` / `streaming.audioUrl` — served **inline**, so they
   play/preview directly in a browser (Range requests are supported for
   seeking). The video is the complete MP4 **with sound** (video + audio
-  muxed); there is no muted video-only download. The audio is M4A only.
+  muxed); there is no muted video-only download. The audio is M4A by
+  default, or MP3 if `audioFormat=mp3` was requested (see above).
 - `download.videoUrl` / `download.audioUrl` — the same links with
   `?download=true` appended. Opening one starts the file download
   immediately, with the video title as the filename. (`?download=1` also
@@ -218,7 +232,8 @@ previewing and then downloading does not build it twice.
 ### Web frontend
 
 `GET /` serves a responsive frontend (`public/index.html`, no build step, no
-external assets): paste a YouTube URL, pick video/audio quality, preview the
+external assets): paste a YouTube URL, pick video quality, audio quality and audio
+format (M4A/MP3), preview the
 video and audio in the browser, and download either one. On mobile the header
 collapses into a slide-in side menu. The page also contains the API
 documentation and self-hosting notes. It is served by the same Express app,
