@@ -633,6 +633,17 @@
     <code>/api/dl</code> again for fresh links. Errors in general return a top-level
     <code>error</code> field with a human-readable message.</p>
 
+    <h3>Rate limiting</h3>
+    <p><code>/api/dl</code> is limited to <strong>20 requests per minute
+    per IP</strong> on this site (self-hosters can change it with the
+    <code>RPM</code> environment variable; <code>RPM=0</code> disables
+    it). Streaming/download links, <code>/health</code> and this page are
+    not limited. Over the limit, <code>/api/dl</code> returns
+    <code>429</code> with a <code>Retry-After</code> header and
+    <code>retryAfterSeconds</code> in the JSON body; normal responses
+    carry <code>X-RateLimit-Limit</code> /
+    <code>X-RateLimit-Remaining</code> headers.</p>
+
     <h3>Health check</h3>
     <pre><code>curl "https://yt.gifted.co.ke/health"</code></pre>
     <pre><code>{
@@ -640,7 +651,8 @@
   "results": {
     "ok": true,
     "tokenStore": "mongodb",
-    "tokenTtlMinutes": 15
+    "tokenTtlMinutes": 15,
+    "rpmLimit": 20
   }
 }</code></pre>
   </section>

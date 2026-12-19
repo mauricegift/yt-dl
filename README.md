@@ -53,6 +53,7 @@ yt-dl/
 │   ├── helpers.js      # small shared helpers
 │   ├── tokenStore.js   # MongoDB download-token cache (TTL, default 15 min)
 │   ├── routes.js       # Express routes (/health, /api/dl, /api/file/...)
+│   ├── rateLimit.js    # per-IP rate limit for /api/dl (RPM env, default 20/min)
 │   ├── server.js       # Express server setup
 │   └── cookies.txt.example
 ├── package.json
@@ -116,6 +117,7 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | `HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` to keep it private to the machine |
 | `CREATOR_NAME` | `Gifted Tech` | Value of the `creator` field in every JSON response. Set your own name when self-hosting; empty/unset keeps the default |
 | `TOKEN_TTL_MINUTES` | `15` | Download-token lifetime in minutes (1–1440). Invalid values log a warning and fall back to `15`. Google stream URLs expire in ~1 hour, so longer TTLs rely on the server re-resolving the video when a link is opened |
+| `RPM` | `20` | Per-IP rate limit for `GET /api/dl`: requests per minute per client IP. `RPM=0` disables rate limiting; invalid/negative values log a warning and fall back to `20`. Only `/api/dl` is limited — `/api/file` streaming/download links, `/health` and the frontend are not |
 | `AUDIO_FORMAT` | `M4A` | Default audio format: `M4A` (original AAC, fast, no conversion) or `MP3` (converted on the server, wider player compatibility). Case-insensitive; an invalid value logs a warning and falls back to `M4A`. A per-request `audioFormat` parameter overrides it |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
 | `POT_PROVIDER_URL` | `http://127.0.0.1:4416` | Optional bgutil PO token provider, only used for the `/health` status check |
@@ -226,6 +228,36 @@ the lifetime);
 after that the API returns `410 {"creator":"Gifted Tech","error":"token expired"}` and you simply
 call `/api/dl` again for fresh links. The underlying Google stream links
 expire in about an hour, which is why the token lifetime is kept shorter.
+
+### Rate limiting
+
+`GET /api/dl` is rate-limited per client IP: **20 requests per minute**
+by default, adjustable with the `RPM` environment variable (for example
+`RPM=60`). `RPM=0` disables the limit; invalid values fall back to `20`
+with a warning in the log. Behind a reverse proxy on the same machine
+(Nginx), the real client IP is taken from `X-Forwarded-For`
+(`trust proxy: loopback`), so each visitor gets their own bucket.
+
+Only `/api/dl` is limited. The `/api/file/...` streaming and download
+links are not (browser preview and seeking make many Range requests),
+and neither are `/health` or the frontend.
+
+Responses from `/api/dl` carry `X-RateLimit-Limit`,
+`X-RateLimit-Remaining` and `X-RateLimit-Reset` (epoch seconds)
+headers. Over the limit you get HTTP `429` with a `Retry-After` header
+and a JSON body in the usual shape:
+
+```json
+{
+  "creator": "Gifted Tech",
+  "error": "rate limit exceeded: max 20 requests per minute per IP, retry in 42 seconds",
+  "retryAfterSeconds": 42
+}
+```
+
+Counts are kept in memory (sliding 60-second window per IP) and reset
+when the process restarts. `/health` reports the active limit as
+`results.rpmLimit` (`0` means disabled).
 
 ### Download the file
 
