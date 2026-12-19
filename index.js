@@ -3,7 +3,7 @@
 // Entry point. The implementation lives in lib/:
 //   lib/engine.js     Innertube/HLS download engine
 //   lib/helpers.js    small shared helpers
-//   lib/tokenStore.js MongoDB download-token cache (15-minute TTL)
+//   lib/tokenStore.js MongoDB download-token cache (TTL, default 15 min)
 //   lib/routes.js     Express routes (/health, /api/dl, /api/file/...)
 //   lib/server.js     Express server setup
 //   public/index.html frontend + API documentation (GET /)

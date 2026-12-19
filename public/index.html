@@ -535,7 +535,7 @@
         <a class="btn btn-video" id="dl-video" href="#">Download video</a>
         <a class="btn btn-audio" id="dl-audio" href="#">Download audio</a>
       </div>
-      <p class="expiry">These links expire in <strong id="countdown">15:00</strong>. After that, fetch the video again for fresh links.</p>
+      <p class="expiry">These links expire in <strong id="countdown">--:--</strong>. After that, fetch the video again for fresh links.</p>
     </div>
   </section>
 
@@ -578,7 +578,13 @@
     and longer for long videos. Self-hosters can change the default for their whole
     instance with the <code>AUDIO_FORMAT</code> environment variable
     (<code>M4A</code> or <code>MP3</code>); the per-request parameter wins over it.
-    <code>results.audio.format</code> reports the format you actually get.</p>
+    <code>results.audio.format</code> reports the format you actually get.
+    Recommendation: for videos longer than about <strong>20 minutes</strong>,
+    keep <strong>M4A</strong> — the download is fast because no conversion
+    happens, while converting long audio to MP3 takes time (measured on this
+    server: a 4:28 song converted in ~4 s and a 10:35 video in ~9 s, but a
+    1-hour file takes about a minute). For songs and short clips MP3 is
+    quick; for long videos M4A is the better choice.</p>
 
     <h3>Response</h3>
     <pre><code>{
@@ -608,8 +614,11 @@
     appended — opening one starts the file download immediately.</p>
 
     <h3>Token expiry</h3>
-    <p>Download tokens are stored server-side (MongoDB) and expire
-    <strong>15 minutes</strong> after they are created. An expired link returns
+    <p>Download tokens are stored server-side (MongoDB) and expire after a
+    short lifetime (<strong>15 minutes</strong> by default on this site;
+    self-hosters can change it with the <code>TOKEN_TTL_MINUTES</code>
+    environment variable). The exact expiry is in every response as
+    <code>tokenExpiresAt</code> / <code>tokenExpiresInSeconds</code>. An expired link returns
     <code>410</code> with <code>"error": "token expired"</code> — call
     <code>/api/dl</code> again for fresh links. Errors in general return a top-level
     <code>error</code> field with a human-readable message.</p>

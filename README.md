@@ -7,7 +7,8 @@ It talks to YouTube's Innertube API directly, downloads the video and audio
 through your own server, and muxes them into one MP4 with ffmpeg.
 
 Download links are backed by tokens cached in **MongoDB** with a
-**15-minute expiry**, so links keep working across server restarts. You can
+**short expiry** (15 minutes by default, `TOKEN_TTL_MINUTES`), so links
+keep working across server restarts. You can
 host MongoDB locally on the same machine/VPS, or use a cloud MongoDB URI
 (MongoDB Atlas) — see [MongoDB token cache](#mongodb-token-cache).
 
@@ -35,7 +36,8 @@ The response groups the links under `results`: `streaming.videoUrl` /
 `streaming.audioUrl` play inline in the browser, while `download.videoUrl` /
 `download.audioUrl` (the same links with `?download=true` appended) download
 the file immediately when opened.
-**Tokens expire 15 minutes after they are created** — if a link returns
+**Tokens expire 15 minutes after they are created** (default;
+`TOKEN_TTL_MINUTES` changes it) — if a link returns
 `410 token expired`, call `/api/dl` again for fresh links. Please use the
 testing site lightly; for regular use, self-host your own instance.
 
@@ -49,7 +51,7 @@ yt-dl/
 ├── lib/
 │   ├── engine.js       # Innertube/HLS download engine
 │   ├── helpers.js      # small shared helpers
-│   ├── tokenStore.js   # MongoDB download-token cache (15-minute TTL)
+│   ├── tokenStore.js   # MongoDB download-token cache (TTL, default 15 min)
 │   ├── routes.js       # Express routes (/health, /api/dl, /api/file/...)
 │   ├── server.js       # Express server setup
 │   └── cookies.txt.example
@@ -112,6 +114,7 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` to keep it private to the machine |
+| `TOKEN_TTL_MINUTES` | `15` | Download-token lifetime in minutes (1–1440). Invalid values log a warning and fall back to `15`. Google stream URLs expire in ~1 hour, so longer TTLs rely on the server re-resolving the video when a link is opened |
 | `AUDIO_FORMAT` | `M4A` | Default audio format: `M4A` (original AAC, fast, no conversion) or `MP3` (converted on the server, wider player compatibility). Case-insensitive; an invalid value logs a warning and falls back to `M4A`. A per-request `audioFormat` parameter overrides it |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
 | `POT_PROVIDER_URL` | `http://127.0.0.1:4416` | Optional bgutil PO token provider, only used for the `/health` status check |
@@ -159,8 +162,11 @@ GET /api/dl?url=<youtube-url>&quality=<height>
   omitted (MP3 needs more bits than AAC for similar quality). Conversion
   time (measured on the live server, 8 vCPU): a 4:28 song converted in ~4 s and a 10:35 video in ~9 s (ffmpeg time only; fetching the audio from YouTube adds a few seconds more), and a synthetic 60-minute file took ~53 s — roughly 65x realtime, so about a minute of conversion per hour of audio. The built file
   is cached until the token expires, so previewing and then downloading
-  does not convert twice. For long videos, M4A is the faster choice, which
-  is why it is the default.
+  does not convert twice. **Recommendation: for videos longer than about
+  20 minutes, keep M4A** — the download is fast because no conversion
+  happens, while converting long audio (e.g. 1 hour) from M4A to MP3 takes
+  about a minute. For songs and short clips MP3 conversion is only a few
+  seconds. M4A is the default for this reason.
 
 Example:
 
@@ -203,7 +209,9 @@ responses put their data under `results`; error responses keep a top-level
 
 The links use whatever hostname or IP you used to reach the API, so if you
 open it through your server's IP or domain, the links match. **Links expire
-15 minutes after they are created** (`tokenExpiresAt` in the response);
+15 minutes after they are created** by default (`tokenExpiresAt` /
+`tokenExpiresInSeconds` in the response; set `TOKEN_TTL_MINUTES` to change
+the lifetime);
 after that the API returns `410 {"creator":"Gifted Tech","error":"token expired"}` and you simply
 call `/api/dl` again for fresh links. The underlying Google stream links
 expire in about an hour, which is why the token lifetime is kept shorter.
@@ -254,9 +262,13 @@ status of the optional PO token provider and the token store in use
 Every `/api/dl` call creates a download token. The token (video ID, title,
 quality, and the resolved stream/HLS URLs) is stored in MongoDB in the
 `download_tokens` collection with a TTL index on `expiresAt`, so MongoDB
-deletes it automatically **15 minutes** after creation. Storing tokens in
+deletes it automatically once the token lifetime is up — **15 minutes** by
+default, configurable with the `TOKEN_TTL_MINUTES` environment variable
+(1–1440; invalid values warn and fall back to 15). Storing tokens in
 the database means download links keep working even if the yt-dl server
-restarts within those 15 minutes. If the stored Google URLs go stale
+restarts within that window. Note the underlying Google stream URLs expire
+in about an hour, so a TTL longer than that relies on the re-resolve path
+below when a link is opened late. If the stored Google URLs go stale
 before the token expires, the server re-resolves them from the stored
 video ID once before giving up.
 

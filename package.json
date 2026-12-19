@@ -1,6 +1,6 @@
 {
   "name": "yt-dl",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Cookie-free YouTube downloader API (Node.js/Express) with MongoDB token cache \u2014 video with sound + audio downloads",
   "license": "MIT",
   "main": "index.js",
