@@ -595,6 +595,7 @@
     "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
     "author": "Blender",
     "duration": 635,
+    "availableQualities": ["144p", "240p", "360p", "480p", "720p", "1080p"],
     "video": { "quality": "720p", "format": "mp4", "sizeBytes": null },
     "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
     "streaming": {
@@ -609,6 +610,13 @@
     "tokenExpiresInSeconds": 900
   }
 }</code></pre>
+    <p><code>results.availableQualities</code> lists every quality the video can
+    actually be served at, in ascending order (for example
+    <code>["240p", "480p", "720p", "1080p"]</code>). It comes from the download
+    route's real variant/format heights and is capped at 1080p on the current
+    route, so it never promises 4K that is not really available. Apps can use it
+    to show a quality picker with only the choices that exist for that video,
+    then pass the chosen height back as the <code>quality</code> parameter.</p>
     <p>The links come in two groups. <code>streaming.videoUrl</code> /
     <code>streaming.audioUrl</code> play inline in the browser (the video is the
     complete MP4 with sound; the audio is M4A by default, or MP3 if requested). <code>download.videoUrl</code> /
@@ -775,6 +783,7 @@ node index.js</code></pre>
         if (r.author) meta.push(r.author);
         if (r.duration) meta.push(fmtDuration(r.duration));
         if (r.video && r.video.quality) meta.push(r.video.quality + ' MP4' + (r.video.sizeBytes ? ' · ' + fmtSize(r.video.sizeBytes) : ''));
+        if (Array.isArray(r.availableQualities) && r.availableQualities.length) meta.push('Available: ' + r.availableQualities.join(', '));
         if (r.audio && r.audio.quality) meta.push(r.audio.quality + ' ' + (r.audio.format || 'm4a').toUpperCase() + (r.audio.sizeBytes ? ' · ' + fmtSize(r.audio.sizeBytes) : ''));
         document.getElementById('r-meta').textContent = meta.join('  ·  ');
 

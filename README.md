@@ -144,8 +144,14 @@ GET /api/dl?url=<youtube-url>&quality=<height>
   picked (if a video has nothing at or below it, the lowest above is used),
   and `results.video.quality` / `results.hls.height` report the actual height
   served. Note: the VISIONOS HLS route currently offers at most **1080p**
-  (verified on 4K/8K videos), so `quality=2160` returns 1080p where available
-  rather than true 4K.
+  (verified on 4K/8K videos),   so `quality=2160` returns 1080p where available
+  rather than true 4K. The response also lists
+  `results.availableQualities`: the ascending quality labels this video can
+  actually be served at, e.g. `["240p", "480p", "720p", "1080p"]`, derived
+  from the HLS master playlist's variant heights (capped at 1080p on that
+  route, so `2160p` is never advertised there) or, on the direct-format
+  fallback route, from the available format heights. Clients can use it to
+  build a quality picker; pass any listed height back as `quality`.
 - `audioQuality` (optional): `128`, `192` or `320` (kbps). When set, the
   audio download is re-encoded at exactly that bitrate, and
   `results.audio.quality` reports it (with `sourceQuality` showing what
@@ -190,6 +196,7 @@ Response:
     "usedCookies": false,
     "probe": { "ok": true, "segments": 123, "detail": "..." },
     "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
+    "availableQualities": ["144p", "240p", "360p", "480p", "720p", "1080p"],
     "video": null,
     "audio": null,
     "streaming": {
