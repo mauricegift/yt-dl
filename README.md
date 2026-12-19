@@ -31,8 +31,10 @@ curl "https://yt.gifted.co.ke/health"
 curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&quality=720"
 ```
 
-The response contains `videoUrl` (MP4 with sound) and
-`audioUrl` (M4A) under `results` — those are the only two links. Open one of those links to download.
+The response groups the links under `results`: `streaming.videoUrl` /
+`streaming.audioUrl` play inline in the browser, while `download.videoUrl` /
+`download.audioUrl` (the same links with `?download=true` appended) download
+the file immediately when opened.
 **Tokens expire 15 minutes after they are created** — if a link returns
 `410 token expired`, call `/api/dl` again for fresh links. Please use the
 testing site lightly; for regular use, self-host your own instance.
@@ -166,8 +168,14 @@ Response:
     "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
     "video": null,
     "audio": null,
-    "videoUrl": "http://localhost:3000/api/file/<token>/video",
-    "audioUrl": "http://localhost:3000/api/file/<token>/audio",
+    "streaming": {
+      "videoUrl": "http://localhost:3000/api/file/<token>/video",
+      "audioUrl": "http://localhost:3000/api/file/<token>/audio"
+    },
+    "download": {
+      "videoUrl": "http://localhost:3000/api/file/<token>/video?download=true",
+      "audioUrl": "http://localhost:3000/api/file/<token>/audio?download=true"
+    },
     "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
     "tokenExpiresInSeconds": 900
   }
@@ -187,19 +195,23 @@ expire in about an hour, which is why the token lifetime is kept shorter.
 
 ### Download the file
 
-- `videoUrl` — the complete MP4 **with sound** (video + audio muxed). This
-  is the one you normally want. There is no muted video-only download.
-- `audioUrl` — audio only (M4A).
+The links come in two groups:
+
+- `streaming.videoUrl` / `streaming.audioUrl` — served **inline**, so they
+  play/preview directly in a browser (Range requests are supported for
+  seeking). The video is the complete MP4 **with sound** (video + audio
+  muxed); there is no muted video-only download. The audio is M4A only.
+- `download.videoUrl` / `download.audioUrl` — the same links with
+  `?download=true` appended. Opening one starts the file download
+  immediately, with the video title as the filename. (`?download=1` also
+  works, for older clients.)
 
 ```sh
-curl -o video.mp4 "http://localhost:3000/api/file/<token>/video?download=1"
+curl -o video.mp4 "http://localhost:3000/api/file/<token>/video?download=true"
 ```
 
-Or just open `videoUrl` in a browser. File links are served **inline** by
-default, so browsers play/preview them (Range requests are supported for
-seeking). Append `?download=1` to force a file download with the video title
-as the filename. The built file is cached on the server until the token
-expires, so previewing and then downloading does not build it twice.
+The built file is cached on the server until the token expires, so
+previewing and then downloading does not build it twice.
 
 ### Web frontend
 

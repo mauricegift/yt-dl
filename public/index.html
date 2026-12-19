@@ -205,8 +205,8 @@
     <table>
       <tr><th>Method</th><th>Path</th><th>Description</th></tr>
       <tr><td class="method">GET</td><td><code>/api/dl?url=…&amp;quality=720</code></td><td>Resolve a YouTube URL into download links.</td></tr>
-      <tr><td class="method">GET</td><td><code>/api/file/:token/video</code></td><td>MP4 video with sound. Plays inline in the browser; add <code>?download=1</code> to force a file download.</td></tr>
-      <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A. Same <code>?download=1</code> behaviour.</td></tr>
+      <tr><td class="method">GET</td><td><code>/api/file/:token/video</code></td><td>MP4 video with sound, streamed inline (plays in the browser). Add <code>?download=true</code> to download it as a file instead.</td></tr>
+      <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A, streamed inline. Same <code>?download=true</code> behaviour.</td></tr>
       <tr><td class="method">GET</td><td><code>/health</code></td><td>Service status.</td></tr>
     </table>
 
@@ -233,15 +233,23 @@
     "duration": 635,
     "video": { "quality": "720p", "format": "mp4", "sizeBytes": 160143236 },
     "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
-    "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video",
-    "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio",
+    "streaming": {
+      "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video",
+      "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio"
+    },
+    "download": {
+      "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video?download=true",
+      "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio?download=true"
+    },
     "tokenExpiresAt": "2026-12-19T14:04:37.943Z",
     "tokenExpiresInSeconds": 900
   }
 }</code></pre>
-    <p><code>videoUrl</code> is the complete MP4 with sound.
-    <code>audioUrl</code> is the audio-only M4A. Those are the only two links. Open a link directly to stream/preview it,
-    or append <code>?download=1</code> to download it as a file.</p>
+    <p>The links come in two groups. <code>streaming.videoUrl</code> /
+    <code>streaming.audioUrl</code> play inline in the browser (the video is the
+    complete MP4 with sound; the audio is M4A only). <code>download.videoUrl</code> /
+    <code>download.audioUrl</code> are the same links with <code>?download=true</code>
+    appended — opening one starts the file download immediately.</p>
 
     <h3>Token expiry</h3>
     <p>Download tokens are stored server-side (MongoDB) and expire
@@ -366,11 +374,11 @@ node index.js</code></pre>
         var audio = document.getElementById('r-audio');
         video.removeAttribute('src'); video.load();
         audio.removeAttribute('src'); audio.load();
-        video.src = r.videoUrl;
-        audio.src = r.audioUrl;
+        video.src = r.streaming.videoUrl;
+        audio.src = r.streaming.audioUrl;
 
-        document.getElementById('dl-video').href = r.videoUrl + '?download=1';
-        document.getElementById('dl-audio').href = r.audioUrl + '?download=1';
+        document.getElementById('dl-video').href = r.download.videoUrl;
+        document.getElementById('dl-audio').href = r.download.audioUrl;
 
         result.style.display = 'block';
         startCountdown(r.tokenExpiresInSeconds || 900);
