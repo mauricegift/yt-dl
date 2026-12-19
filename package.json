@@ -1,10 +1,10 @@
 {
   "name": "yt-dl",
-  "version": "1.1.0",
-  "description": "Cookie-free YouTube video downloader API (Express + Innertube, no yt-dlp)",
-  "main": "yt.js",
+  "version": "1.2.0",
+  "description": "Cookie-free YouTube downloader API (Node.js/Express) with MongoDB token cache \u2014 video with sound + audio downloads",
+  "main": "index.js",
   "scripts": {
-    "start": "node yt.js"
+    "start": "node index.js"
   },
   "engines": {
     "node": ">=18"

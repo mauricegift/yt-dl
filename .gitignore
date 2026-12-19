@@ -5,3 +5,6 @@ cookies.txt
 *.mp4
 *.m4a
 .env
+
+# Login session — never commit
+lib/cookies.txt

@@ -1,0 +1,17 @@
+# Example only — this file does nothing.
+#
+# To use cookies (optional, for age-gated/restricted videos when
+# self-hosting), export a real Netscape-format cookies.txt for youtube.com
+# (see "Optional: cookies.txt" in the README) and save it as:
+#
+#   lib/cookies.txt
+#
+# next to engine.js. Use a THROWAWAY Google account, never your main one.
+# After exporting, log out and do not use that Google account again —
+# session rotation/activity invalidates the exported cookies.
+# Never commit or share cookies.txt: it is a login session.
+#
+# Netscape format is tab-separated, one cookie per line:
+# domain <TAB> include-subdomains <TAB> path <TAB> secure <TAB> expiry <TAB> name <TAB> value
+#
+# .youtube.com	TRUE	/	TRUE	1893456000	SAPISID	<value>

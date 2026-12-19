@@ -4,3 +4,6 @@ cookies.txt
 *.mp4
 *.m4a
 .git
+
+# Login session — mount at runtime, never bake into the image
+lib/cookies.txt

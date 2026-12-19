@@ -11,6 +11,45 @@ Download links are backed by tokens cached in **MongoDB** with a
 host MongoDB locally on the same machine/VPS, or use a cloud MongoDB URI
 (MongoDB Atlas) — see [MongoDB token cache](#mongodb-token-cache).
 
+## Live testing site
+
+A public instance run by the creator is available for testing:
+
+**https://yt.gifted.co.ke**
+
+Try it:
+
+```sh
+# Health check
+curl "https://yt.gifted.co.ke/health"
+
+# Get download links for a video
+curl "https://yt.gifted.co.ke/api/dl?url=https://www.youtube.com/watch?v=aqz-KE-bpKQ&quality=720"
+```
+
+The response contains `downloadUrl` / `videoUrl` (MP4 with sound) and
+`audioUrl` (M4A) under `results`. Open one of those links to download.
+**Tokens expire 15 minutes after they are created** — if a link returns
+`410 token expired`, call `/api/dl` again for fresh links. Please use the
+testing site lightly; for regular use, self-host your own instance.
+
+## Project structure
+
+```
+yt-dl/
+├── index.js            # entry point (node index.js)
+├── lib/
+│   ├── engine.js       # Innertube/HLS download engine
+│   ├── helpers.js      # small shared helpers
+│   ├── tokenStore.js   # MongoDB download-token cache (15-minute TTL)
+│   ├── routes.js       # Express routes (/health, /api/dl, /api/file/...)
+│   ├── server.js       # Express server setup
+│   └── cookies.txt.example
+├── package.json
+├── Dockerfile
+└── README.md
+```
+
 ## How it works
 
 1. It first tries the **VISIONOS** client (Apple Vision Pro) with an anonymous
@@ -47,7 +86,7 @@ pkg install nodejs ffmpeg
 git clone https://github.com/mauricegift/yt-dl.git
 cd yt-dl
 npm install
-node yt.js
+node index.js
 ```
 
 The server listens on port 3000. Open:
@@ -56,7 +95,7 @@ The server listens on port 3000. Open:
 http://localhost:3000/health
 ```
 
-You should see `{"ok":true,...}`.
+You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 
 ### Options (environment variables)
 
@@ -72,7 +111,7 @@ You should see `{"ok":true,...}`.
 Example, private to the machine:
 
 ```sh
-HOST=127.0.0.1 PORT=3000 node yt.js
+HOST=127.0.0.1 PORT=3000 node index.js
 ```
 
 ## Usage
@@ -98,24 +137,34 @@ Response:
 
 ```json
 {
-  "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
-  "author": "Blender",
-  "duration": 635,
-  "clientUsed": "VISIONOS",
-  "usedCookies": false,
-  "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
-  "downloadUrl": "http://localhost:3000/api/file/<token>/mux",
-  "videoUrl": "http://localhost:3000/api/file/<token>/video",
-  "audioUrl": "http://localhost:3000/api/file/<token>/audio",
-  "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
-  "tokenExpiresInSeconds": 900
+  "creator": "Gifted Tech",
+  "results": {
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+    "author": "Blender",
+    "duration": 635,
+    "clientUsed": "VISIONOS",
+    "usedCookies": false,
+    "probe": { "ok": true, "segments": 123, "detail": "..." },
+    "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
+    "video": null,
+    "audio": null,
+    "downloadUrl": "http://localhost:3000/api/file/<token>/mux",
+    "videoUrl": "http://localhost:3000/api/file/<token>/video",
+    "audioUrl": "http://localhost:3000/api/file/<token>/audio",
+    "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
+    "tokenExpiresInSeconds": 900
+  }
 }
 ```
+
+Every JSON response carries `"creator": "Gifted Tech"`. Successful
+responses put their data under `results`; error responses keep a top-level
+`error` field, e.g. `{"creator":"Gifted Tech","error":"token expired"}`.
 
 The links use whatever hostname or IP you used to reach the API, so if you
 open it through your server's IP or domain, the links match. **Links expire
 15 minutes after they are created** (`tokenExpiresAt` in the response);
-after that the API returns `410 {"error":"token expired"}` and you simply
+after that the API returns `410 {"creator":"Gifted Tech","error":"token expired"}` and you simply
 call `/api/dl` again for fresh links. The underlying Google stream links
 expire in about an hour, which is why the token lifetime is kept shorter.
 
@@ -138,8 +187,9 @@ Or just open `downloadUrl` in a browser.
 GET /health
 ```
 
-Returns `{"ok":true}` plus the status of the optional PO token provider and
-the token store in use (`"tokenStore":"mongodb"` or `"memory"`).
+Returns `{"creator":"Gifted Tech","results":{"ok":true,...}}` plus the
+status of the optional PO token provider and the token store in use
+(`"tokenStore":"mongodb"` or `"memory"`, inside `results`).
 
 ## MongoDB token cache
 
@@ -170,7 +220,7 @@ repositories and run it as a service. Either way, yt-dl connects via
 localhost by default, so no configuration is needed:
 
 ```sh
-MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl node yt.js
+MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl node index.js
 ```
 
 ### Option B: Cloud MongoDB (MongoDB Atlas)
@@ -183,7 +233,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl node yt.js
    `MONGODB_URI`:
 
 ```sh
-MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/yt-dl?retryWrites=true&w=majority" node yt.js
+MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/yt-dl?retryWrites=true&w=majority" node index.js
 ```
 
 Keep the real URI (it contains your password) out of git — put it in your
@@ -197,6 +247,46 @@ yt-dl still works: it logs a clear warning
 keeps tokens in memory instead. The only downside is that download links
 stop working if the server restarts before they expire. Check
 `GET /health` — `"tokenStore"` tells you which store is active.
+
+## Optional: cookies.txt
+
+yt-dl works cookie-free for ordinary public videos, and the public testing
+site above runs **without** cookies. If you self-host and age-restricted
+(restricted) videos are failing, you can add/upload your `cookies.txt` to
+fix that: give the engine a signed-in session as follows:
+
+1. Create a **throwaway Google account** — not the account you use for your
+   main activities. Never use your main account for this.
+2. Install the **Get cookies.txt LOCALLY** browser extension
+   ([Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc?hl=en) ·
+   [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/get-cookies-txt-locally/)).
+   Use the LOCALLY version, which exports locally and never sends your
+   cookies anywhere.
+3. Sign in to [youtube.com](https://www.youtube.com) with the throwaway
+   account, open the extension, choose **Netscape** format, and export the
+   cookies for `youtube.com`.
+4. Save the exported file as **`lib/cookies.txt`** — inside the `lib/`
+   folder, next to `engine.js` (see `lib/cookies.txt.example`). Restart
+   the server; the log will say how many cookies were loaded (values are
+   never logged).
+5. **After exporting, log out and do not operate/use that Google account
+   again.** Session rotation and account activity change the session and
+   invalidate the exported cookies, so the account must stay untouched for
+   the cookies to keep working.
+
+Safety rules:
+
+- **Never share or commit `cookies.txt`** — it is a login session, as
+  sensitive as a password. It is listed in `.gitignore` and
+  `.dockerignore` so it is not committed or baked into a Docker image by
+  accident.
+- Docker users: mount it at runtime instead of copying it into the image,
+  e.g. `-v "$PWD/lib/cookies.txt:/app/lib/cookies.txt:ro"`.
+- Alternatively, point `YOUTUBE_COOKIES_FILE` at a cookies file elsewhere,
+  or set `YOUTUBE_COOKIE_HEADER` directly.
+- If downloads start failing with sign-in errors, the cookies have likely
+  expired or been rotated — export a fresh file from a new throwaway
+  account.
 
 ## Optional: PO token provider
 
@@ -227,7 +317,7 @@ WorkingDirectory=/path/to/yt-dl
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
 Environment=MONGODB_URI=mongodb://127.0.0.1:27017/yt-dl
-ExecStart=/usr/bin/env node yt.js
+ExecStart=/usr/bin/env node index.js
 Restart=on-failure
 RestartSec=3
 
@@ -248,7 +338,7 @@ yt-dl is a normal Node.js server, so it can run anywhere Node 18+ and
 ffmpeg are available. Two things to plan for wherever you host it:
 
 - **ffmpeg must be installed.** Hosts that only run `npm install` and
-  `node yt.js` without ffmpeg will fail at the mux step. The included
+  `node index.js` without ffmpeg will fail at the mux step. The included
   `Dockerfile` already installs it, so Docker-based hosts are the easiest.
 - **Bandwidth and disk.** Every download passes through your server, and the
   mux step writes a temporary file roughly the size of the video. Give the
@@ -265,7 +355,7 @@ sudo apt install -y nodejs npm ffmpeg git
 git clone https://github.com/mauricegift/yt-dl.git
 cd yt-dl
 npm install --omit=dev
-HOST=127.0.0.1 PORT=3000 node yt.js
+HOST=127.0.0.1 PORT=3000 node index.js
 ```
 
 Then keep it running with the systemd unit above. To reach it from outside,
@@ -333,7 +423,7 @@ Notes for PaaS hosting:
 - Free tiers usually have too little bandwidth, disk, and CPU for this.
 - Datacenter IPs are more likely to be flagged by YouTube than a home
   connection. If a host gets bot-blocked, try another region/host, or use
-  the optional cookies fallback with a spare account.
+  the optional `lib/cookies.txt` with a throwaway account (see below).
 - Add authentication before sharing the URL. A public, open downloader
   will be abused and can get the host/IP banned.
 
@@ -348,8 +438,9 @@ sudo systemctl restart yt-dl   # or: docker build -t yt-dl . && docker restart y
 
 ## Limitations
 
-- Made-for-kids, live, private, and age-gated videos may fail. Ordinary
-  public videos are the target.
+- Made-for-kids, live, and private videos may fail. Age-gated videos need
+  the optional `lib/cookies.txt` (see above). Ordinary public videos are
+  the target and need no cookies.
 - YouTube changes its clients from time to time. If downloads start failing,
   check the server logs first: every client attempt and probe result is
   logged, with the network error code.
@@ -363,6 +454,8 @@ bandwidth and can get your IP flagged. Bind to `127.0.0.1` or put it behind
 your own auth/reverse proxy.
 
 Never share your Google password or session cookies with anyone. If you use
-the optional cookies fallback, use a spare account and keep `cookies.txt` on
-your own machine only. It is listed in `.gitignore` so it is not committed
-by accident.
+the optional `lib/cookies.txt`, use a throwaway account, keep the file on
+your own machine only, and after exporting log out and do not use that
+account again (see [Optional: cookies.txt](#optional-cookiestxt)). It is
+listed in `.gitignore` and `.dockerignore` so it is not committed or baked
+into an image by accident.
