@@ -573,8 +573,10 @@
     bitrate but does not sound better than the source.</p>
     <p><code>audioFormat</code> is optional: <code>m4a</code> (default) or <code>mp3</code>.
     M4A is the original AAC audio, served fast with no quality loss. MP3 plays on
-    more devices but is converted on the server (192 kbps unless
-    <code>audioQuality</code> says otherwise), which takes a few seconds for a song
+    more devices but is converted on the server (at the source bitrate,
+    clamped to 64–128 kbps, unless <code>audioQuality</code> says
+    otherwise, so the MP3 is about the same size as the M4A), which
+    takes a few seconds for a song
     and longer for long videos. Self-hosters can change the default for their whole
     instance with the <code>AUDIO_FORMAT</code> environment variable
     (<code>M4A</code> or <code>MP3</code>); the per-request parameter wins over it.

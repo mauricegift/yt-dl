@@ -159,8 +159,10 @@ GET /api/dl?url=<youtube-url>&quality=<height>
   `results.audio.format` reports the format served. **M4A** is the original
   AAC audio — best quality, no conversion, fast. **MP3** plays on more
   devices/players but is transcoded on the server with ffmpeg
-  (libmp3lame) at `audioQuality` kbps, or 192 kbps if `audioQuality` is
-  omitted (MP3 needs more bits than AAC for similar quality). Conversion
+  (libmp3lame) at `audioQuality` kbps, or — if `audioQuality` is
+  omitted — at the source audio bitrate clamped to 64–128 kbps, so the
+  MP3 comes out about the same size as the M4A instead of inflated.
+  `results.audio.quality` reports the effective bitrate used. Conversion
   time (measured on the live server, 8 vCPU): a 4:28 song converted in ~4 s and a 10:35 video in ~9 s (ffmpeg time only; fetching the audio from YouTube adds a few seconds more), and a synthetic 60-minute file took ~53 s — roughly 65x realtime, so about a minute of conversion per hour of audio. The built file
   is cached until the token expires, so previewing and then downloading
   does not convert twice. **Recommendation: for videos longer than about
