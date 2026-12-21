@@ -594,7 +594,8 @@
   "results": {
     "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
     "author": "Blender",
-    "duration": 635,
+    "duration": "10:35",
+    "durationSeconds": 635,
     "availableQualities": ["144p", "240p", "360p", "480p", "720p", "1080p"],
     "video": { "quality": "720p", "format": "mp4", "sizeBytes": null },
     "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
@@ -793,7 +794,7 @@ node index.js</code></pre>
         document.getElementById('r-title').textContent = r.title || 'Untitled video';
         var meta = [];
         if (r.author) meta.push(r.author);
-        if (r.duration) meta.push(fmtDuration(r.duration));
+        if (r.duration) meta.push(typeof r.duration === 'string' ? r.duration : fmtDuration(r.duration));
         if (r.video && r.video.quality) meta.push(r.video.quality + ' MP4' + (r.video.sizeBytes ? ' · ' + fmtSize(r.video.sizeBytes) : ''));
         if (Array.isArray(r.availableQualities) && r.availableQualities.length) meta.push('Available: ' + r.availableQualities.join(', '));
         if (r.audio && r.audio.quality) meta.push(r.audio.quality + ' ' + (r.audio.format || 'm4a').toUpperCase() + (r.audio.sizeBytes ? ' · ' + fmtSize(r.audio.sizeBytes) : ''));

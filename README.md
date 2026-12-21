@@ -195,7 +195,8 @@ Response:
   "results": {
     "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
     "author": "Blender",
-    "duration": 635,
+    "duration": "10:35",
+    "durationSeconds": 635,
     "clientUsed": "VISIONOS",
     "usedCookies": false,
     "probe": { "ok": true, "segments": 123, "detail": "..." },
