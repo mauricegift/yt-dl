@@ -119,6 +119,7 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | `TOKEN_TTL_MINUTES` | `15` | Download-token lifetime in minutes (1–1440). Invalid values log a warning and fall back to `15`. Google stream URLs expire in ~1 hour, so longer TTLs rely on the server re-resolving the video when a link is opened |
 | `VISIONOS_RETRIES` | `5` | How many times the default VISIONOS route is retried, with a fresh visitor session each time, before falling back to other clients |
 | `CLIENT_RETRIES` | `3` | How many full tries each fallback client gets (fetch errors, blocked responses and failed probes all retry) after the VISIONOS route is exhausted |
+| `OUTBOUND_PROXY` | _(unset)_ | Route outbound YouTube requests through a proxy, e.g. `http://user:pass@host:port` (residential recommended). Helps when YouTube bot-checks the server IP; forwarding the visitor IP in headers does not work, YouTube ignores it |
 | `TIMEZONE` | `Africa/Nairobi` | IANA timezone used for the human-readable `tokenExpiresAt` timestamp |
 | `YTS_RETRIES` | `4` | Attempts for `/api/yts` search when a search comes back empty or errors |
 | `RPM` | `20` | Per-IP rate limit for `GET /api/dl`: requests per minute per client IP. `RPM=0` disables rate limiting; invalid/negative values log a warning and fall back to `20`. Only `/api/dl` is limited — `/api/file` streaming/download links, `/health` and the frontend are not |
