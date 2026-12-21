@@ -119,6 +119,8 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | `TOKEN_TTL_MINUTES` | `15` | Download-token lifetime in minutes (1–1440). Invalid values log a warning and fall back to `15`. Google stream URLs expire in ~1 hour, so longer TTLs rely on the server re-resolving the video when a link is opened |
 | `VISIONOS_RETRIES` | `5` | How many times the default VISIONOS route is retried, with a fresh visitor session each time, before falling back to other clients |
 | `CLIENT_RETRIES` | `3` | How many full tries each fallback client gets (fetch errors, blocked responses and failed probes all retry) after the VISIONOS route is exhausted |
+| `TIMEZONE` | `Africa/Nairobi` | IANA timezone used for the human-readable `tokenExpiresAt` timestamp |
+| `YTS_RETRIES` | `4` | Attempts for `/api/yts` search when a search comes back empty or errors |
 | `RPM` | `20` | Per-IP rate limit for `GET /api/dl`: requests per minute per client IP. `RPM=0` disables rate limiting; invalid/negative values log a warning and fall back to `20`. Only `/api/dl` is limited — `/api/file` streaming/download links, `/health` and the frontend are not |
 | `AUDIO_FORMAT` | `M4A` | Default audio format: `M4A` (original AAC, fast, no conversion) or `MP3` (converted on the server, wider player compatibility). Case-insensitive; an invalid value logs a warning and falls back to `M4A`. A per-request `audioFormat` parameter overrides it |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
@@ -194,6 +196,7 @@ Response:
   "creator": "Gifted Tech",
   "results": {
     "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+    "thumbnail": "https://i.ytimg.com/vi/aqz-KE-bpKQ/maxresdefault.jpg",
     "author": "Blender",
     "duration": "10:35",
     "durationSeconds": 635,
@@ -202,8 +205,8 @@ Response:
     "probe": { "ok": true, "segments": 123, "detail": "..." },
     "hls": { "height": 720, "codecs": "avc1.4D4020,mp4a.40.2", "segments": 123 },
     "availableQualities": ["144p", "240p", "360p", "480p", "720p", "1080p"],
-    "video": null,
-    "audio": null,
+    "video": { "quality": "720p", "format": "mp4", "size": "155.5 MB", "sizeBytes": 163000000, "sizeEstimated": true, "itag": 298 },
+    "audio": { "quality": "131kbps", "format": "m4a", "size": "9.8 MB", "sizeBytes": 10271496, "itag": 140 },
     "streaming": {
       "videoUrl": "http://localhost:3000/api/file/<token>/video",
       "audioUrl": "http://localhost:3000/api/file/<token>/audio"
@@ -212,8 +215,9 @@ Response:
       "videoUrl": "http://localhost:3000/api/file/<token>/video?download=true",
       "audioUrl": "http://localhost:3000/api/file/<token>/audio?download=true"
     },
-    "tokenExpiresAt": "2026-12-19T13:45:00.000Z",
-    "tokenExpiresInSeconds": 900
+    "tokenExpiresAt": "2026-12-19 16:45:00 EAT",
+    "timezone": "Africa/Nairobi",
+    "tokenExpiresInMinutes": 15
   }
 }
 ```
@@ -226,11 +230,23 @@ responses put their data under `results`; error responses keep a top-level
 The links use whatever hostname or IP you used to reach the API, so if you
 open it through your server's IP or domain, the links match. **Links expire
 15 minutes after they are created** by default (`tokenExpiresAt` /
-`tokenExpiresInSeconds` in the response; set `TOKEN_TTL_MINUTES` to change
+`tokenExpiresInMinutes` in the response, with `tokenExpiresAt` shown in the `TIMEZONE` env zone (default `Africa/Nairobi`); set `TOKEN_TTL_MINUTES` to change
 the lifetime);
 after that the API returns `410 {"creator":"Gifted Tech","error":"token expired"}` and you simply
 call `/api/dl` again for fresh links. The underlying Google stream links
 expire in about an hour, which is why the token lifetime is kept shorter.
+
+### Search: `GET /api/yts?q=<query>`
+
+YouTube search (also accepts `?query=`), returning the first 20 results
+with `id`, `title`, `url`, `thumbnail`, `duration` (`"10:35"`),
+`durationSeconds`, `views` and `channel`. Empty or failed searches are
+retried automatically (`YTS_RETRIES`, default 4 attempts); the response
+reports `attempts` and `count`.
+
+```bash
+curl "https://yt.gifted.co.ke/api/yts?q=big+buck+bunny"
+```
 
 ### Rate limiting
 
