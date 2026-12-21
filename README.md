@@ -117,6 +117,8 @@ You should see `{"creator":"Gifted Tech","results":{"ok":true,...}}`.
 | `HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` to keep it private to the machine |
 | `CREATOR_NAME` | `Gifted Tech` | Value of the `creator` field in every JSON response. Set your own name when self-hosting; empty/unset keeps the default |
 | `TOKEN_TTL_MINUTES` | `15` | Download-token lifetime in minutes (1–1440). Invalid values log a warning and fall back to `15`. Google stream URLs expire in ~1 hour, so longer TTLs rely on the server re-resolving the video when a link is opened |
+| `VISIONOS_RETRIES` | `5` | How many times the default VISIONOS route is retried, with a fresh visitor session each time, before falling back to other clients |
+| `CLIENT_RETRIES` | `3` | How many full tries each fallback client gets (fetch errors, blocked responses and failed probes all retry) after the VISIONOS route is exhausted |
 | `RPM` | `20` | Per-IP rate limit for `GET /api/dl`: requests per minute per client IP. `RPM=0` disables rate limiting; invalid/negative values log a warning and fall back to `20`. Only `/api/dl` is limited — `/api/file` streaming/download links, `/health` and the frontend are not |
 | `AUDIO_FORMAT` | `M4A` | Default audio format: `M4A` (original AAC, fast, no conversion) or `MP3` (converted on the server, wider player compatibility). Case-insensitive; an invalid value logs a warning and falls back to `M4A`. A per-request `audioFormat` parameter overrides it |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/yt-dl` | MongoDB connection for the download-token cache. Local MongoDB or a cloud Atlas URI |
