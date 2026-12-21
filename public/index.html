@@ -552,6 +552,7 @@
       <table>
         <tr><th>Method</th><th>Path</th><th>Description</th></tr>
         <tr><td class="method">GET</td><td><code>/api/dl?url=…&amp;quality=720</code></td><td>Resolve a YouTube URL into streaming and download links.</td></tr>
+        <tr><td class="method">GET</td><td><code>/api/yts?q=…</code></td><td>Search YouTube, first 20 results.</td></tr>
         <tr><td class="method">GET</td><td><code>/api/file/:token/video</code></td><td>MP4 video with sound, streamed inline (plays in the browser). Add <code>?download=true</code> to download it as a file instead.</td></tr>
         <tr><td class="method">GET</td><td><code>/api/file/:token/audio</code></td><td>Audio-only M4A (or MP3), streamed inline. Same <code>?download=true</code> behaviour.</td></tr>
         <tr><td class="method">GET</td><td><code>/health</code></td><td>Service status.</td></tr>
@@ -593,12 +594,13 @@
   "creator": "Gifted Tech",
   "results": {
     "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+    "thumbnail": "https://i.ytimg.com/vi/aqz-KE-bpKQ/hq720.jpg",
     "author": "Blender",
     "duration": "10:35",
     "durationSeconds": 635,
     "availableQualities": ["144p", "240p", "360p", "480p", "720p", "1080p"],
-    "video": { "quality": "720p", "format": "mp4", "sizeBytes": null },
-    "audio": { "quality": "131kbps", "format": "m4a", "sizeBytes": 10263422 },
+    "video": { "quality": "720p", "format": "mp4", "size": "155.5 MB", "sizeBytes": 163000000, "sizeEstimated": true },
+    "audio": { "quality": "131kbps", "format": "m4a", "size": "9.8 MB", "sizeBytes": 10271496 },
     "streaming": {
       "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video",
       "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio"
@@ -607,7 +609,7 @@
       "videoUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/video?download=true",
       "audioUrl": "https://yt.gifted.co.ke/api/file/&lt;token&gt;/audio?download=true"
     },
-    "tokenExpiresAt": "2026-12-19T14:04:37.943Z",
+    "tokenExpiresAt": "2026-12-19 17:04:37 GMT+3",
     "timezone": "Africa/Nairobi",
     "tokenExpiresInMinutes": 15
   }
@@ -625,18 +627,55 @@
     <code>download.audioUrl</code> are the same links with <code>?download=true</code>
     appended — opening one starts the file download immediately.</p>
 
+    <h3>Search YouTube</h3>
+    <pre><code>curl "https://yt.gifted.co.ke/api/yts?q=big+buck+bunny"</code></pre>
+    <p><code>q</code> is the search query (<code>query</code> also works).
+    Returns the first <strong>20 results</strong>. Empty or failed searches
+    are retried automatically; <code>attempts</code> reports how many tries
+    it took and <code>count</code> how many results came back. Each result
+    has <code>id</code> / <code>videoId</code>, <code>title</code>,
+    <code>url</code>, <code>thumbnail</code>, <code>duration</code>
+    (for example <code>"10:35"</code>), <code>durationSeconds</code>,
+    <code>views</code> and <code>channel</code> / <code>author</code>, so
+    apps can show a picker and pass the chosen <code>url</code> straight to
+    <code>/api/dl</code>.</p>
+    <pre><code>{
+  "creator": "Gifted Tech",
+  "results": {
+    "query": "big buck bunny",
+    "attempts": 1,
+    "count": 20,
+    "results": [
+      {
+        "id": "aqz-KE-bpKQ",
+        "videoId": "aqz-KE-bpKQ",
+        "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+        "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        "thumbnail": "https://i.ytimg.com/vi/aqz-KE-bpKQ/hq720.jpg",
+        "duration": "10:35",
+        "durationSeconds": 635,
+        "timestamp": "10:35",
+        "seconds": 635,
+        "views": "23,713,948 views",
+        "channel": "Blender",
+        "author": { "name": "Blender" }
+      }
+    ]
+  }
+}</code></pre>
+
     <h3>Token expiry</h3>
     <p>Download tokens are stored server-side (MongoDB) and expire after a
     short lifetime (<strong>15 minutes</strong> by default on this site;
     self-hosters can change it with the <code>TOKEN_TTL_MINUTES</code>
     environment variable). The exact expiry is in every response as
-    <code>tokenExpiresAt</code> / <code>tokenExpiresInSeconds</code>. An expired link returns
+    <code>tokenExpiresAt</code> (shown in the site timezone, Africa/Nairobi by default) / <code>tokenExpiresInMinutes</code>. An expired link returns
     <code>410</code> with <code>"error": "token expired"</code> — call
     <code>/api/dl</code> again for fresh links. Errors in general return a top-level
     <code>error</code> field with a human-readable message.</p>
 
     <h3>Rate limiting</h3>
-    <p><code>/api/dl</code> is limited to <strong>20 requests per minute
+    <p><code>/api/dl</code> and <code>/api/yts</code> are limited to <strong>20 requests per minute
     per IP</strong> on this site (self-hosters can change it with the
     <code>RPM</code> environment variable; <code>RPM=0</code> disables
     it). Streaming/download links, <code>/health</code> and this page are
